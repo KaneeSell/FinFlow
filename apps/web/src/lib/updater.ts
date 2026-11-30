@@ -5,6 +5,7 @@ import {
   type UpdateCheckResult,
   type UpdatePlatform,
 } from "@finflow/shared";
+import { httpRequest } from "./http";
 
 const STORAGE_AUTO_UPDATE_KEY = "finflow:auto_update_check";
 
@@ -20,15 +21,6 @@ export interface DesktopUpdatesBridge {
   downloadAndInstall: (downloadUrl: string) => Promise<{ ok: boolean; error?: string }>;
   openReleasePage: (url: string) => Promise<{ ok: boolean }>;
   onUpdateStatus: (callback: (payload: DesktopUpdateStatusEvent) => void) => () => void;
-}
-
-declare global {
-  interface Window {
-    Capacitor?: {
-      getPlatform?: () => string;
-      isNativePlatform?: () => boolean;
-    };
-  }
 }
 
 export function getAppVersion(): string {
@@ -79,7 +71,7 @@ export async function checkForAppUpdate(): Promise<UpdateCheckResult> {
     return res.info;
   }
 
-  const res = await fetch(GITHUB_RELEASES_LATEST_URL, {
+  const res = await httpRequest(GITHUB_RELEASES_LATEST_URL, {
     headers: { Accept: "application/vnd.github+json" },
   });
   if (!res.ok) {

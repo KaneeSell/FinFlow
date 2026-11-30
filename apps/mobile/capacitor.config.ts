@@ -6,11 +6,16 @@ const config: CapacitorConfig = {
   webDir: "../web/dist",
   server: {
     androidScheme: "http",
-    cleartext: true,
+  },
+  android: {
+    allowMixedContent: true,
   },
   plugins: {
     CapacitorHttp: {
-      enabled: true,
+      // Disabled because @capacitor/android's GET fetch interceptor forwards null HTTP status-line keys
+      // into WebResourceResponse, aborting WebView fetch with ERR_FAILED. FinFlow invokes the native
+      // Capacitor.Plugins.CapacitorHttp.request() bridge directly instead.
+      enabled: false,
     },
     StatusBar: {
       style: "DARK",

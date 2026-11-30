@@ -399,7 +399,25 @@ export function App() {
   };
 
   if (!session) {
-    return <AuthPage onAuthenticated={(newSession) => setSession(newSession)} />;
+    return (
+      <>
+        <AuthPage onAuthenticated={(newSession) => setSession(newSession)} />
+        <UpdateModal
+          open={updateModalOpen}
+          info={updateInfo}
+          downloading={updateDownloading}
+          progress={updateProgress}
+          error={updateError}
+          onAccept={() => void handleAcceptUpdate()}
+          onDismiss={() => {
+            if (updateInfo) {
+              dismissedVersionRef.current = updateInfo.latestVersion;
+            }
+            setUpdateModalOpen(false);
+          }}
+        />
+      </>
+    );
   }
 
   return (

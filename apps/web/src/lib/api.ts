@@ -50,7 +50,8 @@ import {
 const STORAGE_SERVER_KEY = "finflow:server_config";
 const STORAGE_AUTH_KEY = "finflow:auth_tokens";
 
-import type { DesktopUpdatesBridge } from "./updater";
+import { httpRequest } from "./http";
+import { isAndroidApp, type DesktopUpdatesBridge } from "./updater";
 
 export interface DesktopServerBridge {
   getPort: () => Promise<number>;
@@ -83,6 +84,7 @@ export function getDefaultLocalApiUrl(): string {
 }
 
 export function getServerConfig(): ServerConnectionConfig {
+  const android = isAndroidApp();
   try {
     const raw = localStorage.getItem(STORAGE_SERVER_KEY);
     if (raw) {
@@ -97,12 +99,19 @@ export function getServerConfig(): ServerConnectionConfig {
       if (parsed.mode === "remote" && parsed.remoteUrl) {
         return { mode: "remote", remoteUrl: normalizeServerUrl(parsed.remoteUrl), localPort };
       }
+      if (android) {
+        return {
+          mode: "remote",
+          remoteUrl: parsed.remoteUrl ? normalizeServerUrl(parsed.remoteUrl) : "",
+          localPort,
+        };
+      }
       return { mode: "local", remoteUrl: "", localPort };
     }
   } catch {
     // ignore corrupted storage
   }
-  return { mode: "local", remoteUrl: "" };
+  return { mode: android ? "remote" : "local", remoteUrl: "" };
 }
 
 export function saveServerConfig(config: ServerConnectionConfig): void {
@@ -159,7 +168,7 @@ export async function testServerHealth(baseUrl: string): Promise<{
     return { ok: false, error: "Informe o IP ou URL do servidor." };
   }
   try {
-    const res = await fetch(`${cleanUrl}/health`, {
+    const res = await httpRequest(`${cleanUrl}/health`, {
       method: "GET",
       headers: { Accept: "application/json" },
     });
@@ -194,7 +203,7 @@ async function refreshAccessToken(): Promise<string | null> {
     if (!session?.refreshToken) return null;
 
     try {
-      const res = await fetch(`${getActiveApiBaseUrl()}/api/v1/auth/refresh`, {
+      const res = await httpRequest(`${getActiveApiBaseUrl()}/api/v1/auth/refresh`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refreshToken: session.refreshToken }),
@@ -222,8 +231,16 @@ async function refreshAccessToken(): Promise<string | null> {
 
 async function request<T>(
   path: string,
-  options: RequestInit & { skipAuth?: boolean } = {}
+  options: { method?: string; headers?: HeadersInit; body?: string; skipAuth?: boolean } = {}
 ): Promise<T> {
+  const cfg = getServerConfig();
+  if (cfg.mode === "remote" && !cfg.remoteUrl) {
+    throw new ApiError(
+      0,
+      "Servidor remoto não configurado. Toque em 'Configurar Servidor' e informe o IP:Porta (ex: 192.168.1.99:3050)."
+    );
+  }
+
   const baseUrl = getActiveApiBaseUrl();
   const session = getStoredSession();
   const headers = new Headers(options.headers);
@@ -234,13 +251,21 @@ async function request<T>(
     headers.set("Authorization", `Bearer ${session.accessToken}`);
   }
 
-  let res = await fetch(`${baseUrl}${path}`, { ...options, headers });
+  let res = await httpRequest(`${baseUrl}${path}`, {
+    method: options.method,
+    body: options.body,
+    headers,
+  });
 
   if (res.status === 401 && !options.skipAuth && session?.refreshToken) {
     const newAccessToken = await refreshAccessToken();
     if (newAccessToken) {
       headers.set("Authorization", `Bearer ${newAccessToken}`);
-      res = await fetch(`${baseUrl}${path}`, { ...options, headers });
+      res = await httpRequest(`${baseUrl}${path}`, {
+        method: options.method,
+        body: options.body,
+        headers,
+      });
     }
   }
 
@@ -353,7 +378,7 @@ export const api = {
     exportCsvUrl: () => `${getActiveApiBaseUrl()}/api/v1/transactions/export?format=csv`,
     exportCsvText: async () => {
       const session = getStoredSession();
-      const res = await fetch(`${getActiveApiBaseUrl()}/api/v1/transactions/export?format=csv`, {
+      const res = await httpRequest(`${getActiveApiBaseUrl()}/api/v1/transactions/export?format=csv`, {
         headers: session?.accessToken ? { Authorization: `Bearer ${session.accessToken}` } : {},
       });
       if (!res.ok) throw new ApiError(res.status, "Erro ao exportar CSV");

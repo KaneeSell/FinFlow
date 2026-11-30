@@ -3,6 +3,12 @@
 Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.7.1] - 2026-11-30
+
+### Fixed
+- **Definitivo Android `Failed to fetch`:** substituído o interceptor de `fetch()` do `@capacitor/android` (que falhava em requisições `GET` ao passar header nulo da linha de status HTTP ao `WebResourceResponse`) pelo bridge HTTP nativo `Capacitor.Plugins.CapacitorHttp.request()`, com `network_security_config.xml` (`cleartextTrafficPermitted="true"`), `android.allowMixedContent: true`, headers CORS/Private-Network permissivos na API, tradução amigável de erros de rede e modo remoto automático no celular.
+- **Testes automatizados mobile:** adicionados testes unitários (`http.test.ts`), testes de integração/CORS/manifest (`mobile-connectivity.test.ts`) e fluxo Playwright E2E emulando WebView Capacitor Android (`390x844`).
+
 ## [1.7.0] - 2026-11-30
 
 ### Added

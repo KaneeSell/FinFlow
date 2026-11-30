@@ -151,4 +151,111 @@ test.describe("FinFlow End-to-End Flows", () => {
     await mobileNav.getByText("Início").click();
     await expect(page.getByRole("heading", { name: "Visão Geral" })).toBeVisible();
   });
+
+  test("mobile android capacitor flow: auto-remote mode, bare IP:port normalization, native CapacitorHttp bridge", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    // Emulate Android Capacitor runtime with native CapacitorHttp plugin
+    await page.addInitScript(() => {
+      const origFetch = window.fetch.bind(window);
+      const calls: Array<{ url: string; method: string; headerKeys: string[] }> = [];
+      (window as unknown as { __nativeHttpCalls: typeof calls }).__nativeHttpCalls = calls;
+
+      (window as unknown as { Capacitor: unknown }).Capacitor = {
+        getPlatform: () => "android",
+        isNativePlatform: () => true,
+        Plugins: {
+          CapacitorHttp: {
+            request: async (opts: {
+              url: string;
+              method: string;
+              headers?: Record<string, string>;
+              data?: unknown;
+            }) => {
+              if (opts.headers instanceof Headers) {
+                throw new Error("Headers instance is not JSON-serializable across Capacitor bridge");
+              }
+              const headerKeys = Object.keys(opts.headers ?? {});
+              calls.push({ url: opts.url, method: opts.method, headerKeys });
+
+              const res = await origFetch(opts.url, {
+                method: opts.method,
+                headers: opts.headers,
+                ...(opts.data !== undefined ? { body: JSON.stringify(opts.data) } : {}),
+              });
+              const text = await res.text();
+              let parsedData: unknown = text;
+              try {
+                parsedData = text ? JSON.parse(text) : "";
+              } catch {
+                // keep raw string
+              }
+              return {
+                status: res.status,
+                headers: {},
+                data: parsedData,
+                url: res.url,
+              };
+            },
+          },
+        },
+      };
+    });
+
+    await page.goto("/");
+
+    // On Android before server configuration, prompts user & opens ServerConfigModal in Remote mode
+    await expect(page.getByText(/Configurar IP do Servidor antes de entrar/)).toBeVisible();
+    await page.getByText(/Configurar IP do Servidor antes de entrar/).click();
+    await expect(page.getByRole("dialog", { name: "Configurar Servidor" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Modo Local (Apenas PC)" })).toBeDisabled();
+
+    // Enter bare IP:port without http:// -> auto-normalizes and passes /health via native CapacitorHttp
+    await page.getByPlaceholder("https://fin.seudominio.com").fill("127.0.0.1:3339");
+    await page.getByRole("button", { name: "Testar Conexão" }).click();
+    await expect(page.getByText(/Conectado com sucesso/)).toBeVisible();
+    await page.getByRole("button", { name: "Salvar" }).click();
+
+    await expect(page.getByText("http://127.0.0.1:3339")).toBeVisible();
+
+    // Register & launch transaction on mobile through CapacitorHttp
+    await page.getByRole("button", { name: "Criar Conta" }).click();
+    await page.getByPlaceholder("Daniel Silva").fill("Android E2E");
+    await page.getByPlaceholder("voce@email.com").fill(`android-${Date.now()}@finflow.app`);
+    await page.getByPlaceholder("••••••").fill("Senha123!");
+    await page.getByRole("button", { name: "Criar Conta e Começar" }).click();
+
+    await expect(page.getByRole("heading", { name: "Visão Geral" })).toBeVisible();
+
+    const mobileNav = page.getByRole("navigation", { name: "Navegação Mobile" });
+    await expect(mobileNav).toBeVisible();
+    await mobileNav.getByRole("button", { name: "Novo Lançamento" }).click();
+    await page.getByPlaceholder("Ex: Supermercado, Salário...").fill("Café Android");
+    await page.getByPlaceholder("0,00").fill("19,90");
+    await page.getByRole("button", { name: "Criar Lançamento" }).click();
+
+    await expect(page.getByText("Café Android")).toBeVisible();
+
+    const recordedCalls = await page.evaluate(
+      () => (window as unknown as { __nativeHttpCalls: Array<{ url: string; method: string; headerKeys: string[] }> }).__nativeHttpCalls
+    );
+    expect(recordedCalls.some((c) => c.url.endsWith("/health") && c.method === "GET")).toBe(true);
+    expect(
+      recordedCalls.some(
+        (c) =>
+          c.url.endsWith("/api/v1/auth/register") &&
+          c.headerKeys.includes("Content-Type")
+      )
+    ).toBe(true);
+    expect(
+      recordedCalls.some(
+        (c) =>
+          c.url.endsWith("/api/v1/transactions") &&
+          c.method === "POST" &&
+          c.headerKeys.includes("Authorization")
+      )
+    ).toBe(true);
+  });
 });

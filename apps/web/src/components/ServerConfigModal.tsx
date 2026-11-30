@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CheckCircle2, Globe, Laptop, Loader2, X, XCircle } from "lucide-react";
 import { normalizeServerUrl } from "@finflow/shared";
 import {
@@ -9,6 +9,7 @@ import {
   saveServerConfig,
   testServerHealth,
 } from "../lib/api";
+import { isAndroidApp } from "../lib/updater";
 
 const PRESET_PORTS = [3333, 3000, 5000, 5050, 8000, 8080];
 
@@ -30,16 +31,29 @@ interface ServerConfigModalProps {
 }
 
 export function ServerConfigModal({ open, onClose, onSaved }: ServerConfigModalProps) {
+  const androidMode = isAndroidApp();
   const initial = getServerConfig();
-  const [mode, setMode] = useState<"local" | "remote">(initial.mode);
+  const [mode, setMode] = useState<"local" | "remote">(
+    androidMode ? "remote" : initial.mode
+  );
   const [localPort, setLocalPort] = useState<number>(() => initial.localPort ?? parseDefaultPort());
-  const [remoteUrl, setRemoteUrl] = useState(initial.remoteUrl || "http://192.168.1.100:3333");
+  const [remoteUrl, setRemoteUrl] = useState(initial.remoteUrl || "");
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     message: string;
   } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const latest = getServerConfig();
+    const isAndroid = isAndroidApp();
+    setMode(isAndroid ? "remote" : latest.mode);
+    setLocalPort(latest.localPort ?? parseDefaultPort());
+    setRemoteUrl(latest.remoteUrl || "");
+    setTestResult(null);
+  }, [open]);
 
   if (!open) return null;
 
@@ -69,7 +83,15 @@ export function ServerConfigModal({ open, onClose, onSaved }: ServerConfigModalP
   };
 
   const handleSave = async () => {
-    if (mode === "local") {
+    if (mode === "remote") {
+      if (!normalizedRemoteUrl) {
+        setTestResult({
+          ok: false,
+          message: "Informe o IP:Porta ou URL do servidor remoto (ex: 192.168.1.99:3050).",
+        });
+        return;
+      }
+    } else if (mode === "local") {
       if (!Number.isInteger(localPort) || localPort < 1024 || localPort > 65535) {
         setTestResult({
           ok: false,
@@ -152,15 +174,20 @@ export function ServerConfigModal({ open, onClose, onSaved }: ServerConfigModalP
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={() => setMode("local")}
+            disabled={androidMode}
+            onClick={() => !androidMode && setMode("local")}
             className={`flex flex-col items-center gap-2 rounded-xl border p-3 text-sm transition ${
-              mode === "local"
-                ? "border-emerald-500 bg-emerald-500/10 text-emerald-400"
-                : "border-zinc-200 dark:border-zinc-800"
+              androidMode
+                ? "cursor-not-allowed border-zinc-200 opacity-45 dark:border-zinc-800"
+                : mode === "local"
+                  ? "border-emerald-500 bg-emerald-500/10 text-emerald-400"
+                  : "border-zinc-200 dark:border-zinc-800"
             }`}
           >
             <Laptop className="h-5 w-5" />
-            <span className="font-medium">Modo Local</span>
+            <span className="font-medium">
+              {androidMode ? "Modo Local (Apenas PC)" : "Modo Local"}
+            </span>
           </button>
 
           <button

@@ -19,6 +19,11 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (serverConfig.mode === "remote" && !serverConfig.remoteUrl) {
+      setError("Informe o IP e porta do servidor FinFlow antes de entrar.");
+      setServerModalOpen(true);
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
@@ -62,6 +67,34 @@ export function AuthPage({ onAuthenticated }: AuthPageProps) {
               <Laptop className="h-3.5 w-3.5 text-emerald-400" />
             )}
             <span>{serverConfig.mode === "remote" ? "Remoto" : "Local"}</span>
+          </button>
+        </div>
+
+        <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2 text-[11px] dark:border-zinc-800 dark:bg-zinc-950">
+          {serverConfig.mode === "remote" && !serverConfig.remoteUrl ? (
+            <button
+              type="button"
+              onClick={() => setServerModalOpen(true)}
+              className="font-medium text-amber-400 hover:underline"
+            >
+              Configurar IP do Servidor antes de entrar →
+            </button>
+          ) : (
+            <span className="truncate text-zinc-500">
+              Servidor:{" "}
+              <code className="font-mono text-zinc-300">
+                {serverConfig.mode === "remote"
+                  ? serverConfig.remoteUrl
+                  : `http://127.0.0.1:${serverConfig.localPort ?? 3333}`}
+              </code>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setServerModalOpen(true)}
+            className="shrink-0 font-semibold text-emerald-400 hover:underline"
+          >
+            Alterar
           </button>
         </div>
 

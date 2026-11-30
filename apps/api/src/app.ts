@@ -82,15 +82,24 @@ export async function buildApp(options: BuildAppOptions = {}): Promise<FastifyIn
     await prisma.$disconnect();
   });
 
+  app.addHook("onRequest", async (request, reply) => {
+    if (request.headers["access-control-request-private-network"] === "true") {
+      reply.header("Access-Control-Allow-Private-Network", "true");
+    }
+  });
+
   await app.register(helmet, {
     contentSecurityPolicy: false,
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    crossOriginOpenerPolicy: false,
+    hsts: false,
   });
 
   const corsOrigin = serverConfig.corsOrigin;
   await app.register(cors, {
     origin: corsOrigin === "*" ? true : corsOrigin.split(",").map((s) => s.trim()),
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Accept", "Content-Type", "Authorization", "X-Requested-With"],
     credentials: true,
   });
 
