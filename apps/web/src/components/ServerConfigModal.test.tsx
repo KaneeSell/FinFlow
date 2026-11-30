@@ -62,4 +62,20 @@ describe("ServerConfigModal", () => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });
   });
+
+  it("normalizes remote server URLs entered without http:// scheme (e.g., 192.168.1.99:5050)", async () => {
+    const onClose = vi.fn();
+    const onSaved = vi.fn();
+    render(<ServerConfigModal open={true} onClose={onClose} onSaved={onSaved} />);
+
+    fireEvent.click(screen.getByText("Servidor Remoto"));
+    const urlInput = screen.getByPlaceholderText("https://fin.seudominio.com");
+    fireEvent.change(urlInput, { target: { value: "192.168.1.99:5050/" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+
+    await waitFor(() => {
+      expect(onSaved).toHaveBeenCalledTimes(1);
+    });
+    expect(getActiveApiBaseUrl()).toBe("http://192.168.1.99:5050");
+  });
 });

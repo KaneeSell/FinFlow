@@ -41,6 +41,21 @@ export function normalizeVersion(version: string): string {
   return version.trim().replace(/^v/i, "").split("-")[0] ?? "0.0.0";
 }
 
+/**
+ * Normalizes a user-entered server address (e.g. `192.168.1.99:5050` -> `http://192.168.1.99:5050`)
+ * by adding `http://` when missing and stripping trailing slashes or accidental `/health` / `/api/v1`.
+ */
+export function normalizeServerUrl(raw: string): string {
+  let clean = raw.trim();
+  if (!clean) return "";
+  if (!/^https?:\/\//i.test(clean)) {
+    clean = `http://${clean}`;
+  }
+  clean = clean.replace(/\/+$/, "");
+  clean = clean.replace(/\/(health|api\/v1)$/i, "");
+  return clean.replace(/\/+$/, "");
+}
+
 export function compareSemver(a: string, b: string): -1 | 0 | 1 {
   const partsA = normalizeVersion(a)
     .split(".")

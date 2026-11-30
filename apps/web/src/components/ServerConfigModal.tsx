@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CheckCircle2, Globe, Laptop, Loader2, X, XCircle } from "lucide-react";
+import { normalizeServerUrl } from "@finflow/shared";
 import {
   api,
   getDefaultLocalApiUrl,
@@ -43,7 +44,8 @@ export function ServerConfigModal({ open, onClose, onSaved }: ServerConfigModalP
   if (!open) return null;
 
   const localUrl = `http://127.0.0.1:${localPort}`;
-  const targetUrl = mode === "local" ? localUrl : remoteUrl;
+  const normalizedRemoteUrl = normalizeServerUrl(remoteUrl);
+  const targetUrl = mode === "local" ? localUrl : normalizedRemoteUrl;
 
   const handleTest = async () => {
     setTesting(true);
@@ -51,6 +53,9 @@ export function ServerConfigModal({ open, onClose, onSaved }: ServerConfigModalP
     const res = await testServerHealth(targetUrl);
     setTesting(false);
     if (res.ok) {
+      if (mode === "remote" && normalizedRemoteUrl) {
+        setRemoteUrl(normalizedRemoteUrl);
+      }
       setTestResult({
         ok: true,
         message: `Conectado com sucesso (v${res.version ?? "0.1.0"} • modo ${res.mode ?? mode})`,
@@ -58,7 +63,7 @@ export function ServerConfigModal({ open, onClose, onSaved }: ServerConfigModalP
     } else {
       setTestResult({
         ok: false,
-        message: `Não foi possível conectar: ${res.error}`,
+        message: `Não foi possível conectar em ${targetUrl || "servidor"}: ${res.error}. Verifique se o servidor está com Host 0.0.0.0 e porta liberada no Firewall/Radmin.`,
       });
     }
   };
@@ -115,7 +120,7 @@ export function ServerConfigModal({ open, onClose, onSaved }: ServerConfigModalP
 
     saveServerConfig({
       mode,
-      remoteUrl: mode === "remote" ? remoteUrl.trim() : "",
+      remoteUrl: mode === "remote" ? normalizeServerUrl(remoteUrl) : "",
       localPort,
     });
     onSaved?.();
@@ -212,17 +217,23 @@ export function ServerConfigModal({ open, onClose, onSaved }: ServerConfigModalP
               </div>
             </div>
           ) : (
-            <div>
+            <div className="space-y-2">
               <label className="mb-1 block text-xs font-medium text-zinc-400">
-                URL do Servidor Remoto
+                URL ou IP:Porta do Servidor Remoto
               </label>
               <input
-                type="url"
+                type="text"
+                inputMode="url"
                 value={remoteUrl}
                 onChange={(e) => setRemoteUrl(e.target.value)}
                 placeholder="https://fin.seudominio.com"
                 className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700"
               />
+              <p className="text-[11px] text-zinc-500">
+                Ex: <code className="font-mono">192.168.1.99:5050</code> ou IP Radmin{" "}
+                <code className="font-mono">26.x.x.x:5050</code> (prefixo{" "}
+                <code className="font-mono">http://</code> adicionado automaticamente).
+              </p>
             </div>
           )}
 

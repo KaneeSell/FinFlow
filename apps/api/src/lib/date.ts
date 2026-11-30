@@ -39,3 +39,20 @@ export function getLastNMonths(anchorMonth: string, count: number): string[] {
   }
   return result;
 }
+
+export function getMonthRange(fromMonth: string, toMonth: string, maxMonths = 36): string[] {
+  const startStr = fromMonth <= toMonth ? fromMonth : toMonth;
+  const endStr = fromMonth <= toMonth ? toMonth : fromMonth;
+  const [sy, sm] = startStr.split("-").map(Number);
+  const [ey, em] = endStr.split("-").map(Number);
+  if (!sy || !sm || !ey || !em) return getLastNMonths(endStr, 6);
+
+  const totalMonths = (ey - sy) * 12 + (em - sm) + 1;
+  const capped = Math.max(1, Math.min(maxMonths, totalMonths));
+  const result: string[] = [];
+  for (let i = 0; i < capped; i++) {
+    const d = new Date(Date.UTC(sy, sm - 1 + i, 1));
+    result.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`);
+  }
+  return result;
+}

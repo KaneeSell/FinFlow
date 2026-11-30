@@ -3,6 +3,7 @@ import {
   buildUpdateCheckResult,
   compareSemver,
   isNewerVersion,
+  normalizeServerUrl,
   normalizeVersion,
   selectReleaseAsset,
 } from "./updates.js";
@@ -58,5 +59,12 @@ describe("Update SemVer and Release Asset Helpers", () => {
     expect(result.currentVersion).toBe("1.0.0");
     expect(result.latestVersion).toBe("1.1.0");
     expect(result.downloadUrl).toContain("FinFlow-1.1.0-win-x64.exe");
+  });
+
+  it("normalizes user-entered server addresses cleanly", () => {
+    expect(normalizeServerUrl("")).toBe("");
+    expect(normalizeServerUrl(" 192.168.1.99:5050/ ")).toBe("http://192.168.1.99:5050");
+    expect(normalizeServerUrl("https://fin.example.com/health")).toBe("https://fin.example.com");
+    expect(normalizeServerUrl("http://26.10.20.30:3333/api/v1/")).toBe("http://26.10.20.30:3333");
   });
 });

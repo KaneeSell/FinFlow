@@ -246,4 +246,116 @@ describe("Phase 2 API Integration Tests", () => {
     expect(holidays.statusCode).toBe(200);
     expect(holidays.json().holidays.length).toBeGreaterThan(0);
   });
+
+  it("isolates MEAL_VOUCHER (Wiipo) balances and spending from bank cashflow and supports custom dashboard range", async () => {
+    const wiipoRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/accounts",
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        name: "Wiipo VA",
+        type: "MEAL_VOUCHER",
+        initialBalanceCents: 60000,
+        creditLimitCents: 80000,
+        dueDay: 1,
+      },
+    });
+    expect(wiipoRes.statusCode).toBe(201);
+    const wiipoId = wiipoRes.json().id;
+
+    // Create a recurring expense on Wiipo and materialize it
+    const recRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/recurring",
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        accountId: wiipoId,
+        categoryId: expenseCategoryId,
+        title: "Mercado Mensal Wiipo",
+        type: "EXPENSE",
+        amountCents: 40000,
+        frequency: "MONTHLY",
+        startDate: "2026-11-10",
+      },
+    });
+    expect(recRes.statusCode).toBe(201);
+    const matRes = await app.inject({
+      method: "POST",
+      url: `/api/v1/recurring/${recRes.json().id}/materialize`,
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { status: "PAID" },
+    });
+    expect(matRes.statusCode).toBe(201);
+
+    // Dashboard for 2026-11 + custom range 2026-09..2026-12
+    const dashRes = await app.inject({
+      method: "GET",
+      url: "/api/v1/dashboard/summary?month=2026-11&fromMonth=2026-09&toMonth=2026-12",
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    expect(dashRes.statusCode).toBe(200);
+    const summary = dashRes.json();
+
+    // Wiipo balance = 60000 - 40000 = 20000 (separated as voucherBalanceCents)
+    expect(summary.voucherBalanceCents).toBe(20000);
+    expect(summary.voucherExpenseCents).toBe(40000);
+    expect(summary.totalBalanceCents).toBe(
+      summary.cashBalanceCents + summary.savingsBalanceCents + summary.voucherBalanceCents
+    );
+    // monthlyExpenseCents only counts cash/card accounts (100000 + 85000 + 2500 = 187500), excluding Wiipo's 40000
+    expect(summary.monthlyExpenseCents).toBe(187500);
+    expect(summary.cashflowHistory).toHaveLength(4);
+    expect(summary.cashflowHistory[0].month).toBe("2026-09");
+    expect(summary.cashflowHistory[3].month).toBe("2026-12");
+
+    // Test Savings account + linked Goal with default contribution & transfer creation
+    const savingsRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/accounts",
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        name: "Poupança Reserva",
+        type: "SAVINGS",
+        initialBalanceCents: 0,
+        annualYieldPercent: 6.17,
+      },
+    });
+    expect(savingsRes.statusCode).toBe(201);
+    const savingsId = savingsRes.json().id;
+
+    const linkedGoalRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/goals",
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        name: "Reserva Vinculada",
+        targetAmountCents: 500000,
+        defaultContributionCents: 30000,
+        linkedAccountId: savingsId,
+        annualYieldPercent: 6.17,
+      },
+    });
+    expect(linkedGoalRes.statusCode).toBe(201);
+    const linkedGoalId = linkedGoalRes.json().id;
+
+    const contribTransfer = await app.inject({
+      method: "POST",
+      url: `/api/v1/goals/${linkedGoalId}/contribute`,
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: { amountCents: 30000, sourceAccountId: checkingId },
+    });
+    expect(contribTransfer.statusCode).toBe(200);
+    expect(contribTransfer.json().currentAmountCents).toBe(30000);
+    expect(contribTransfer.json().estimatedMonthlyYieldCents).toBeGreaterThan(0);
+
+    const accAfter = await app.inject({
+      method: "GET",
+      url: "/api/v1/accounts",
+      headers: { authorization: `Bearer ${accessToken}` },
+    });
+    const updatedSavings = (accAfter.json() as Array<{ id: string; currentBalanceCents: number }>).find(
+      (a) => a.id === savingsId
+    )!;
+    expect(updatedSavings.currentBalanceCents).toBe(30000);
+  });
 });

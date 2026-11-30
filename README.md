@@ -43,9 +43,13 @@ FinFlow/
 | `G` depois `D` | Ir para Dashboard |
 | `G` depois `T` | Ir para Lançamentos |
 | `G` depois `R` | Ir para Recorrentes |
+| `G` depois `F` | Ir para Cartões & Faturas |
+| `G` depois `B` | Ir para Orçamentos, Metas & Poupança |
 | `G` depois `A` | Ir para Contas |
 | `G` depois `C` | Ir para Categorias |
+| `G` depois `V` | Ir para Painel do Servidor |
 | `G` depois `S` | Ir para Configurações |
+| `G` depois `K` | Abrir Calculadora Financeira flutuante |
 | `P` | Modo Privacidade (borra todos os valores na tela) |
 | `?` | Abrir guia de atalhos |
 | `Esc` | Fechar modal ou paleta ativa |

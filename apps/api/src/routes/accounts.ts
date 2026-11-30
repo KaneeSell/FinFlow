@@ -49,6 +49,7 @@ function serializeAccount(
     creditLimitCents: number | null;
     closingDay: number | null;
     dueDay: number | null;
+    annualYieldPercent: number | null;
     currency: string;
     createdAt: Date;
   },
@@ -66,6 +67,7 @@ function serializeAccount(
     creditLimitCents: acc.creditLimitCents,
     closingDay: acc.closingDay,
     dueDay: acc.dueDay,
+    annualYieldPercent: acc.annualYieldPercent ?? null,
     currency: acc.currency,
     createdAt: acc.createdAt.toISOString(),
   };

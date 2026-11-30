@@ -110,6 +110,40 @@ test.describe("FinFlow End-to-End Flows", () => {
     await page.getByRole("button", { name: "Adicionar" }).click();
     await expect(page.getByRole("heading", { name: "Alelo VA" })).toBeVisible();
 
+    // 8d. Credit Cards: create card right from Cartões & Faturas page
+    await page.keyboard.press("g");
+    await page.keyboard.press("f");
+    await expect(page.getByRole("heading", { name: "Cartões & Faturas" })).toBeVisible();
+    await page.getByRole("button", { name: "Novo Cartão" }).click();
+    await page.getByLabel("Nome do Cartão").fill("Nubank E2E");
+    await page.getByLabel("Limite (R$)").fill("6000,00");
+    await page.getByRole("button", { name: "Criar Cartão" }).click();
+    await expect(page.getByRole("heading", { name: "Nubank E2E" })).toBeVisible();
+
+    // 8e. Budgets & Goals: create Goal with custom contribution + edit it
+    await page.keyboard.press("g");
+    await page.keyboard.press("b");
+    await expect(page.getByRole("heading", { name: "Orçamentos, Metas & Mercado" })).toBeVisible();
+    await page.getByPlaceholder("Nome da meta (ex: Reserva)").fill("Reserva E2E Goal");
+    await page.getByPlaceholder("Objetivo (R$)").fill("5000,00");
+    await page.getByRole("button", { name: "Criar Meta" }).click();
+    await expect(page.getByRole("heading", { name: "Reserva E2E Goal" })).toBeVisible();
+
+    await page.getByLabel("Aporte personalizado para Reserva E2E Goal").fill("250,00");
+    await page.getByRole("button", { name: "Aportar", exact: true }).click();
+    await expect(page.getByText("5%", { exact: true })).toBeVisible();
+
+    // 8f. Open floating Financial Calculator via keyboard shortcut G then K
+    await page.keyboard.press("g");
+    await page.keyboard.press("k");
+    await expect(page.getByRole("dialog", { name: "Calculadora Financeira" })).toBeVisible();
+    await page.getByRole("button", { name: "Fechar calculadora" }).click();
+
+    // 8g. Verify + Alimentação badge on Dashboard
+    await page.keyboard.press("g");
+    await page.keyboard.press("d");
+    await expect(page.getByText(/\+ Alimentação:/)).toBeVisible();
+
     // 9. Mobile First viewport check (390x844)
     await page.setViewportSize({ width: 390, height: 844 });
     const mobileNav = page.getByRole("navigation", { name: "Navegação Mobile" });

@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { CheckCircle2, Clock, Download, Edit2, Plus, Search, Trash2, Upload } from "lucide-react";
+import { CheckCircle2, Clock, Download, Edit2, Plus, Search, Target, Trash2, Upload } from "lucide-react";
 import {
   parseCsvStatement,
   parseOfxStatement,
   type AccountDTO,
   type CategoryDTO,
+  type InstallmentScope,
   type TransactionDTO,
 } from "@finflow/shared";
 import { MoneyText } from "../components/MoneyText";
@@ -24,7 +25,7 @@ interface TransactionsPageProps {
   onNew: () => void;
   onEdit: (tx: TransactionDTO) => void;
   onToggleStatus: (id: string) => void;
-  onDelete: (id: string) => void;
+  onDelete: (id: string, scope?: InstallmentScope) => void;
   onRefresh?: () => void;
 }
 
@@ -48,6 +49,7 @@ export function TransactionsPage({
   const [importAccountId, setImportAccountId] = useState(accounts[0]?.id ?? "");
   const [importText, setImportText] = useState("");
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [installmentDeleteTx, setInstallmentDeleteTx] = useState<TransactionDTO | null>(null);
 
   const handleExportCsv = async () => {
     const csv = await api.transactions.exportCsvText();
@@ -75,12 +77,21 @@ export function TransactionsPage({
     setImportStatus(`Importados: ${res.imported} • Ignorados (duplicados): ${res.skipped}`);
     onRefresh?.();
   };
+
+  const handleRequestDelete = (tx: TransactionDTO) => {
+    if (tx.installmentGroupId) {
+      setInstallmentDeleteTx(tx);
+      return;
+    }
+    onDelete(tx.id);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Lançamentos</h1>
-          <p className="text-xs text-zinc-500">Receitas, despesas e transferências</p>
+          <p className="text-xs text-zinc-500">Receitas, despesas, parcelas e transferências</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -175,7 +186,20 @@ export function TransactionsPage({
                   )}
                 </button>
                 <div>
-                  <p className="text-sm font-medium">{tx.title}</p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <p className="text-sm font-medium">{tx.title}</p>
+                    {tx.installmentGroupId && tx.installmentNumber && tx.installmentTotal && (
+                      <span className="rounded-md bg-sky-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-sky-400">
+                        Parcela {tx.installmentNumber}/{tx.installmentTotal}
+                      </span>
+                    )}
+                    {tx.goal && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-400">
+                        <Target className="h-2.5 w-2.5" />
+                        {tx.goal.name}
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs text-zinc-500">
                     {tx.date.slice(0, 10)} • {tx.account?.name}
                     {tx.destinationAccount ? ` → ${tx.destinationAccount.name}` : ""}
@@ -211,7 +235,7 @@ export function TransactionsPage({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onDelete(tx.id)}
+                  onClick={() => handleRequestDelete(tx)}
                   className="rounded-lg p-1.5 text-zinc-400 hover:bg-rose-500/15 hover:text-rose-400"
                   aria-label="Excluir lançamento"
                 >
@@ -222,6 +246,78 @@ export function TransactionsPage({
           ))
         )}
       </div>
+
+      {/* Installment Batch Delete Scope Modal */}
+      {installmentDeleteTx && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+          onClick={() => setInstallmentDeleteTx(null)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Excluir Parcelamento"
+        >
+          <div
+            className="w-full max-w-md space-y-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <h2 className="text-base font-bold">Excluir lançamento parcelado</h2>
+              <p className="mt-1 text-xs text-zinc-500">
+                <strong>{installmentDeleteTx.title}</strong> faz parte de um parcelamento de{" "}
+                {installmentDeleteTx.installmentTotal}x. Quais parcelas deseja apagar?
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = installmentDeleteTx;
+                  setInstallmentDeleteTx(null);
+                  onDelete(target.id, "SINGLE");
+                }}
+                className="w-full rounded-xl border border-zinc-300 px-4 py-2.5 text-left text-xs font-semibold hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              >
+                Apenas esta parcela ({installmentDeleteTx.installmentNumber}/
+                {installmentDeleteTx.installmentTotal})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = installmentDeleteTx;
+                  setInstallmentDeleteTx(null);
+                  onDelete(target.id, "THIS_AND_FUTURE");
+                }}
+                className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-left text-xs font-semibold text-amber-400 hover:bg-amber-500/20"
+              >
+                Esta e as próximas parcelas ({installmentDeleteTx.installmentNumber} até{" "}
+                {installmentDeleteTx.installmentTotal})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = installmentDeleteTx;
+                  setInstallmentDeleteTx(null);
+                  onDelete(target.id, "ALL");
+                }}
+                className="w-full rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-left text-xs font-semibold text-rose-400 hover:bg-rose-500/20"
+              >
+                Todas as {installmentDeleteTx.installmentTotal} parcelas da compra
+              </button>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setInstallmentDeleteTx(null)}
+                className="rounded-xl px-4 py-2 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              >
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {importOpen && (
         <div

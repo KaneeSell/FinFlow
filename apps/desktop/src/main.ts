@@ -14,7 +14,7 @@ let apiProcess: ChildProcess | null = null;
 let mainWindow: BrowserWindow | null = null;
 let disposeUpdater: (() => void) | null = null;
 let activeLocalPort = Number(process.env.FINFLOW_LOCAL_PORT ?? "3333");
-let activeHost = process.env.FINFLOW_LOCAL_HOST ?? "127.0.0.1";
+let activeHost = process.env.FINFLOW_LOCAL_HOST ?? "0.0.0.0";
 
 function getDesktopConfigPath(): string {
   return path.join(app.getPath("userData"), "desktop-config.json");

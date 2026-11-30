@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Download, ExternalLink, Sparkles, X } from "lucide-react";
 import type { UpdateCheckResult } from "@finflow/shared";
+import { isAndroidApp } from "../lib/updater";
 
 interface UpdateModalProps {
   open: boolean;
@@ -70,6 +71,16 @@ export function UpdateModal({
           Deseja atualizar o <strong>FinFlow</strong> para a versão <strong>v{info.latestVersion}</strong> agora?
         </p>
 
+        {typeof window !== "undefined" && window.finflowDesktop?.updates ? (
+          <p className="mt-1.5 text-[11px] text-emerald-500">
+            A atualização será instalada automaticamente e o FinFlow reabrirá em seguida.
+          </p>
+        ) : isAndroidApp() ? (
+          <p className="mt-1.5 text-[11px] text-emerald-500">
+            O APK da nova versão será baixado; toque na notificação para atualizar mantendo seus dados.
+          </p>
+        ) : null}
+
         {info.releaseNotes && (
           <div className="mt-3 max-h-36 overflow-y-auto rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-xs whitespace-pre-wrap text-zinc-600 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-400">
             {info.releaseNotes}
@@ -121,7 +132,11 @@ export function UpdateModal({
             className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-semibold text-zinc-950 hover:bg-emerald-400 disabled:opacity-50"
           >
             <Download className="h-3.5 w-3.5" />
-            {downloading ? "Baixando..." : "Atualizar Agora"}
+            {downloading
+              ? "Baixando e instalando..."
+              : isAndroidApp()
+                ? "Baixar APK e Atualizar"
+                : "Atualizar Agora"}
           </button>
         </div>
       </div>

@@ -28,8 +28,9 @@
 ## 2. Modo Local vs Modo Servidor Remoto
 
 O frontend (`apps/web`) é agnóstico ao local de hospedagem da API:
-- **Modo Local (Desktop):** ao iniciar o Electron no modo local, o processo principal (`apps/desktop/src/main.ts`) inicializa a API Fastify embarcada apontando o SQLite para `app.getPath('userData')/finflow.db` (evitando problemas de permissão em `Program Files`).
-- **Modo Remoto (Desktop / Mobile / Web):** o usuário informa a URL do seu servidor (ex: `https://fin.seudominio.com` ou IP da rede local) na tela de Login ou em **Configurações**. Um botão **"Testar Conexão"** valida `GET /health` antes de salvar.
+- **Modo Local (Desktop):** ao iniciar o Electron no modo local, o processo principal (`apps/desktop/src/main.ts`) inicializa a API Fastify embarcada escutando em `0.0.0.0` (porta configurável, padrão `3333`) com SQLite em `app.getPath('userData')/finflow.db` e auto-migração idempotente na inicialização (`db-bootstrap.ts`).
+- **Modo Remoto (Desktop / Mobile / Web):** o usuário informa o IP:porta ou domínio do servidor (com normalização automática de `http://`). No Android Capacitor 7, `CapacitorHttp` e `androidScheme: "http"` + `usesCleartextTraffic="true"` evitam bloqueios de Mixed Content ao acessar IPs locais ou VPN (Radmin/WireGuard).
+- **Contabilidade de Benefícios (`MEAL_VOUCHER`):** contas de vale alimentação/refeição mantêm saldo próprio (`voucherBalanceCents`) exibido como bônus (`+ Alimentação`) sem somar/deduzir despesas no fluxo de caixa bancário (`monthlyNetCents`) nem distorcer a projeção mensal.
 
 ---
 

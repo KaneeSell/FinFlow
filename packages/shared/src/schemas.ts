@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { BudgetOverviewDTO, GoalDTO } from "./phase2.js";
 
 export const ACCOUNT_TYPES = [
   "CHECKING",
@@ -18,6 +19,9 @@ export type TransactionType = (typeof TRANSACTION_TYPES)[number];
 
 export const TRANSACTION_STATUSES = ["PAID", "PENDING"] as const;
 export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number];
+
+export const INSTALLMENT_SCOPES = ["SINGLE", "THIS_AND_FUTURE", "ALL"] as const;
+export type InstallmentScope = (typeof INSTALLMENT_SCOPES)[number];
 
 export const RECURRENCE_FREQUENCIES = [
   "DAILY",
@@ -53,6 +57,7 @@ export const createAccountSchema = z.object({
   creditLimitCents: z.number().int().nonnegative().nullable().optional(),
   closingDay: z.number().int().min(1).max(31).nullable().optional(),
   dueDay: z.number().int().min(1).max(31).nullable().optional(),
+  annualYieldPercent: z.number().min(0).max(200).nullable().optional(),
   currency: z.string().trim().length(3).default("BRL").optional(),
 });
 
@@ -75,6 +80,7 @@ export const createTransactionSchema = z
     accountId: z.string().min(1, "Conta obrigatória"),
     destinationAccountId: z.string().min(1).nullable().optional(),
     categoryId: z.string().min(1).nullable().optional(),
+    goalId: z.string().min(1).nullable().optional(),
     title: z.string().trim().min(1, "Descrição obrigatória").max(120),
     type: z.enum(TRANSACTION_TYPES),
     amountCents: z.number().int().positive("Valor deve ser maior que zero"),
@@ -103,6 +109,7 @@ export const updateTransactionSchema = z.object({
   accountId: z.string().min(1).optional(),
   destinationAccountId: z.string().min(1).nullable().optional(),
   categoryId: z.string().min(1).nullable().optional(),
+  goalId: z.string().min(1).nullable().optional(),
   title: z.string().trim().min(1).max(120).optional(),
   type: z.enum(TRANSACTION_TYPES).optional(),
   amountCents: z.number().int().positive().optional(),
@@ -110,6 +117,7 @@ export const updateTransactionSchema = z.object({
   status: z.enum(TRANSACTION_STATUSES).optional(),
   notes: z.string().max(500).nullable().optional(),
   tags: z.array(z.string().trim().min(1).max(30)).max(10).optional(),
+  scope: z.enum(INSTALLMENT_SCOPES).optional(),
 });
 
 export const createRecurringRuleSchema = z.object({
@@ -222,6 +230,7 @@ export interface AccountDTO {
   creditLimitCents: number | null;
   closingDay: number | null;
   dueDay: number | null;
+  annualYieldPercent?: number | null;
   currency: string;
   createdAt: string;
 }
@@ -241,6 +250,7 @@ export interface TransactionDTO {
   destinationAccountId: string | null;
   categoryId: string | null;
   recurringRuleId: string | null;
+  goalId?: string | null;
   title: string;
   type: TransactionType;
   amountCents: number;
@@ -258,6 +268,7 @@ export interface TransactionDTO {
   account?: { id: string; name: string; color: string } | null;
   destinationAccount?: { id: string; name: string; color: string } | null;
   category?: { id: string; name: string; color: string; icon: string } | null;
+  goal?: { id: string; name: string; color: string } | null;
 }
 
 export interface RecurringRuleDTO {
@@ -281,9 +292,15 @@ export interface RecurringRuleDTO {
 export interface DashboardSummaryDTO {
   month: string;
   totalBalanceCents: number;
+  cashBalanceCents?: number;
+  voucherBalanceCents?: number;
+  savingsBalanceCents?: number;
+  estimatedMonthlyYieldCents?: number;
   monthlyIncomeCents: number;
   monthlyExpenseCents: number;
   monthlyNetCents: number;
+  voucherIncomeCents?: number;
+  voucherExpenseCents?: number;
   pendingExpenseCents: number;
   pendingIncomeCents: number;
   savingsRatePercent: number;
@@ -293,6 +310,8 @@ export interface DashboardSummaryDTO {
     color: string;
     totalCents: number;
     percent: number;
+    budgetLimitCents?: number | null;
+    budgetPercent?: number | null;
   }>;
   cashflowHistory: Array<{
     month: string;
@@ -301,4 +320,6 @@ export interface DashboardSummaryDTO {
   }>;
   upcomingRecurring: RecurringRuleDTO[];
   recentTransactions: TransactionDTO[];
+  budgetsSummary?: BudgetOverviewDTO[];
+  goalsSummary?: GoalDTO[];
 }

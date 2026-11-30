@@ -273,4 +273,160 @@ describe("Transactions API Full Coverage", () => {
     });
     expect(delRes.statusCode).toBe(204);
   });
+
+  it("batch-edits and batch-deletes installments with SINGLE, THIS_AND_FUTURE, and ALL scopes", async () => {
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/transactions",
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        accountId: cardId,
+        categoryId: expenseCatId,
+        title: "Geladeira",
+        type: "EXPENSE",
+        amountCents: 40000,
+        date: "2026-10-05",
+        status: "PENDING",
+        installments: 4,
+      },
+    });
+    expect(createRes.statusCode).toBe(201);
+    const groupId = createRes.json().installmentGroupId;
+    expect(groupId).toBeTruthy();
+
+    const listAll = async () => {
+      const r = await app.inject({
+        method: "GET",
+        url: "/api/v1/transactions?search=Geladeira",
+        headers: { authorization: `Bearer ${tokenA}` },
+      });
+      return (r.json() as Array<{ id: string; installmentGroupId: string | null; installmentNumber: number | null; title: string; amountCents: number }>).filter(
+        (t) => t.installmentGroupId === groupId
+      );
+    };
+
+    const initialTxs = await listAll();
+    expect(initialTxs).toHaveLength(4);
+    const secondInst = initialTxs.find((t) => t.installmentNumber === 2)!;
+
+    // Batch PATCH THIS_AND_FUTURE from installment 2 onward
+    const patchRes = await app.inject({
+      method: "PATCH",
+      url: `/api/v1/transactions/${secondInst.id}`,
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        title: "Geladeira FrostFree",
+        amountCents: 12000,
+        scope: "THIS_AND_FUTURE",
+      },
+    });
+    expect(patchRes.statusCode).toBe(200);
+    expect(patchRes.json().title).toBe("Geladeira FrostFree (2/4)");
+    expect(patchRes.json().amountCents).toBe(12000);
+
+    const searchAfterRename = await app.inject({
+      method: "GET",
+      url: "/api/v1/transactions?search=Geladeira",
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    const afterRename = (
+      searchAfterRename.json() as Array<{
+        id: string;
+        installmentGroupId: string | null;
+        installmentNumber: number | null;
+        title: string;
+        amountCents: number;
+      }>
+    ).filter((t) => t.installmentGroupId === groupId);
+
+    // Installment 1 stays untouched
+    expect(afterRename.find((t) => t.installmentNumber === 1)?.title).toBe("Geladeira (1/4)");
+    expect(afterRename.find((t) => t.installmentNumber === 1)?.amountCents).toBe(10000);
+    // Installments 2, 3, 4 updated
+    expect(afterRename.find((t) => t.installmentNumber === 4)?.title).toBe("Geladeira FrostFree (4/4)");
+    expect(afterRename.find((t) => t.installmentNumber === 4)?.amountCents).toBe(12000);
+
+    // Delete THIS_AND_FUTURE starting at installment 3 -> leaves 1 and 2
+    const thirdInst = afterRename.find((t) => t.installmentNumber === 3)!;
+    const delFutureRes = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/transactions/${thirdInst.id}?scope=THIS_AND_FUTURE`,
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    expect(delFutureRes.statusCode).toBe(204);
+
+    const remainingAfterFuture = await listAll();
+    expect(remainingAfterFuture).toHaveLength(2);
+
+    // Delete ALL remaining installments from installment 1
+    const firstInst = remainingAfterFuture.find((t) => t.installmentNumber === 1)!;
+    const delAllRes = await app.inject({
+      method: "DELETE",
+      url: `/api/v1/transactions/${firstInst.id}?scope=ALL`,
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    expect(delAllRes.statusCode).toBe(204);
+    expect(await listAll()).toHaveLength(0);
+  });
+
+  it("links transactions directly to Goals and keeps goal progress synchronized on create and delete", async () => {
+    const goalRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/goals",
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        name: "Viagem 2027",
+        targetAmountCents: 500000,
+        defaultContributionCents: 25000,
+        annualYieldPercent: 10,
+      },
+    });
+    expect(goalRes.statusCode).toBe(201);
+    const goalId = goalRes.json().id;
+
+    const txRes = await app.inject({
+      method: "POST",
+      url: "/api/v1/transactions",
+      headers: { authorization: `Bearer ${tokenA}` },
+      payload: {
+        accountId: checkingId,
+        destinationAccountId: walletId,
+        goalId,
+        title: "Transferência Meta Viagem",
+        type: "TRANSFER",
+        amountCents: 150000,
+        date: "2026-11-27",
+        status: "PAID",
+      },
+    });
+    expect(txRes.statusCode).toBe(201);
+    expect(txRes.json().goalId).toBe(goalId);
+    const txId = txRes.json().id;
+
+    const goalsAfterCreate = await app.inject({
+      method: "GET",
+      url: "/api/v1/goals",
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    const syncedGoal = (goalsAfterCreate.json() as Array<{ id: string; currentAmountCents: number }>).find(
+      (g) => g.id === goalId
+    )!;
+    expect(syncedGoal.currentAmountCents).toBe(150000);
+
+    await app.inject({
+      method: "DELETE",
+      url: `/api/v1/transactions/${txId}`,
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+
+    const goalsAfterDelete = await app.inject({
+      method: "GET",
+      url: "/api/v1/goals",
+      headers: { authorization: `Bearer ${tokenA}` },
+    });
+    const revertedGoal = (goalsAfterDelete.json() as Array<{ id: string; currentAmountCents: number }>).find(
+      (g) => g.id === goalId
+    )!;
+    expect(revertedGoal.currentAmountCents).toBe(0);
+  });
 });

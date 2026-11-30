@@ -59,6 +59,7 @@ export function AccountsPage({ accounts, privacyMode, onRefresh }: AccountsPageP
   const [initialInput, setInitialInput] = useState("");
   const [creditLimitInput, setCreditLimitInput] = useState("");
   const [reloadAmountInput, setReloadAmountInput] = useState("");
+  const [yieldInput, setYieldInput] = useState("");
   const [closingDay, setClosingDay] = useState("10");
   const [dueDay, setDueDay] = useState("17");
   const [creating, setCreating] = useState(false);
@@ -70,6 +71,7 @@ export function AccountsPage({ accounts, privacyMode, onRefresh }: AccountsPageP
   const [editInitialInput, setEditInitialInput] = useState("");
   const [editColor, setEditColor] = useState("#10b981");
   const [editCreditLimitInput, setEditCreditLimitInput] = useState("");
+  const [editYieldInput, setEditYieldInput] = useState("");
   const [editClosingDay, setEditClosingDay] = useState("10");
   const [editDueDay, setEditDueDay] = useState("17");
   const [editArchived, setEditArchived] = useState(false);
@@ -96,6 +98,9 @@ export function AccountsPage({ accounts, privacyMode, onRefresh }: AccountsPageP
     setEditCreditLimitInput(
       acc.creditLimitCents != null ? (acc.creditLimitCents / 100).toFixed(2).replace(".", ",") : ""
     );
+    setEditYieldInput(
+      acc.annualYieldPercent != null ? acc.annualYieldPercent.toFixed(2).replace(".", ",") : ""
+    );
     setEditClosingDay(String(acc.closingDay ?? 10));
     setEditDueDay(String(acc.dueDay ?? (acc.type === "MEAL_VOUCHER" ? 1 : 17)));
     setEditArchived(acc.isArchived);
@@ -118,12 +123,18 @@ export function AccountsPage({ accounts, privacyMode, onRefresh }: AccountsPageP
     setCreating(true);
     try {
       const reloadCents = parseCurrencyToCents(reloadAmountInput || "0");
+      const parsedYield = Number.parseFloat(yieldInput.replace(",", "."));
+      const annualYieldPercent =
+        (type === "SAVINGS" || type === "INVESTMENT") && Number.isFinite(parsedYield) && parsedYield >= 0
+          ? parsedYield
+          : null;
       await api.accounts.create({
         name: name.trim(),
         type,
         initialBalanceCents: parseCurrencyToCents(initialInput || "0"),
         color: defaultColorForType(type),
         icon: defaultIconForType(type),
+        ...(annualYieldPercent !== null ? { annualYieldPercent } : {}),
         ...(type === "CREDIT_CARD"
           ? {
               creditLimitCents: parseCurrencyToCents(creditLimitInput || "5000"),
@@ -142,6 +153,7 @@ export function AccountsPage({ accounts, privacyMode, onRefresh }: AccountsPageP
       setInitialInput("");
       setCreditLimitInput("");
       setReloadAmountInput("");
+      setYieldInput("");
       onRefresh();
     } finally {
       setCreating(false);
@@ -179,6 +191,13 @@ export function AccountsPage({ accounts, privacyMode, onRefresh }: AccountsPageP
     setEditError(null);
     try {
       const editReloadOrLimit = parseCurrencyToCents(editCreditLimitInput || "0");
+      const parsedEditYield = Number.parseFloat(editYieldInput.replace(",", "."));
+      const editAnnualYield =
+        (editType === "SAVINGS" || editType === "INVESTMENT") &&
+        Number.isFinite(parsedEditYield) &&
+        parsedEditYield >= 0
+          ? parsedEditYield
+          : null;
       await api.accounts.update(editingAccount.id, {
         name: trimmedName,
         type: editType,
@@ -186,6 +205,9 @@ export function AccountsPage({ accounts, privacyMode, onRefresh }: AccountsPageP
         color: editColor,
         icon: defaultIconForType(editType),
         isArchived: editArchived,
+        ...(editType === "SAVINGS" || editType === "INVESTMENT"
+          ? { annualYieldPercent: editAnnualYield }
+          : {}),
         creditLimitCents:
           editType === "CREDIT_CARD"
             ? editReloadOrLimit
@@ -301,6 +323,15 @@ export function AccountsPage({ accounts, privacyMode, onRefresh }: AccountsPageP
             />
           </>
         )}
+        {(type === "SAVINGS" || type === "INVESTMENT") && (
+          <input
+            inputMode="decimal"
+            value={yieldInput}
+            onChange={(e) => setYieldInput(e.target.value)}
+            placeholder="Rendimento (% a.a. ex: 6,17)"
+            className="rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm tabular-nums outline-none focus:border-emerald-500 dark:border-zinc-700"
+          />
+        )}
         <button
           type="submit"
           disabled={creating}
@@ -375,28 +406,41 @@ export function AccountsPage({ accounts, privacyMode, onRefresh }: AccountsPageP
             )}
 
             {acc.type === "MEAL_VOUCHER" && (
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-zinc-500">
-                <div>
+              <div className="mt-3 space-y-1.5 text-[11px] text-zinc-500">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    {acc.creditLimitCents != null && acc.creditLimitCents > 0 && (
+                      <span>
+                        Recarga:{" "}
+                        <MoneyText cents={acc.creditLimitCents} privacyMode={privacyMode} />
+                      </span>
+                    )}
+                    {acc.dueDay != null && <span> · Todo dia {acc.dueDay}</span>}
+                  </div>
                   {acc.creditLimitCents != null && acc.creditLimitCents > 0 && (
-                    <span>
-                      Recarga:{" "}
-                      <MoneyText cents={acc.creditLimitCents} privacyMode={privacyMode} />
-                    </span>
+                    <button
+                      type="button"
+                      disabled={reloadingId === acc.id}
+                      onClick={() => void handleQuickReload(acc)}
+                      className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-400 hover:bg-amber-500/25 disabled:opacity-50"
+                    >
+                      {reloadingId === acc.id ? "Lançando..." : "+ Lançar Recarga"}
+                    </button>
                   )}
-                  {acc.dueDay != null && <span> · Todo dia {acc.dueDay}</span>}
                 </div>
-                {acc.creditLimitCents != null && acc.creditLimitCents > 0 && (
-                  <button
-                    type="button"
-                    disabled={reloadingId === acc.id}
-                    onClick={() => void handleQuickReload(acc)}
-                    className="rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-400 hover:bg-amber-500/25 disabled:opacity-50"
-                  >
-                    {reloadingId === acc.id ? "Lançando..." : "+ Lançar Recarga"}
-                  </button>
-                )}
+                <p className="text-[10px] text-amber-400/90">
+                  Carteira de benefícios: gastos aqui não descontam do caixa mensal.
+                </p>
               </div>
             )}
+
+            {(acc.type === "SAVINGS" || acc.type === "INVESTMENT") &&
+              acc.annualYieldPercent != null &&
+              acc.annualYieldPercent > 0 && (
+                <p className="mt-2 text-[11px] font-medium text-emerald-400">
+                  Rendimento: {acc.annualYieldPercent.toFixed(2).replace(".", ",")}% a.a.
+                </p>
+              )}
 
             <div className="mt-4 border-t border-zinc-100 pt-3 dark:border-zinc-800">
               <p className="text-[11px] text-zinc-500">Saldo Atual</p>
@@ -578,6 +622,25 @@ export function AccountsPage({ accounts, privacyMode, onRefresh }: AccountsPageP
                       className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm outline-none focus:border-emerald-500 dark:border-zinc-700"
                     />
                   </div>
+                </div>
+              )}
+
+              {(editType === "SAVINGS" || editType === "INVESTMENT") && (
+                <div>
+                  <label
+                    htmlFor="edit-account-yield"
+                    className="mb-1 block text-xs font-medium text-zinc-400"
+                  >
+                    Rendimento anual (% a.a.)
+                  </label>
+                  <input
+                    id="edit-account-yield"
+                    inputMode="decimal"
+                    value={editYieldInput}
+                    onChange={(e) => setEditYieldInput(e.target.value)}
+                    placeholder="Ex: 6,17 (Poupança) ou 11,15 (CDI)"
+                    className="w-full rounded-xl border border-zinc-300 bg-transparent px-3 py-2 text-sm tabular-nums outline-none focus:border-emerald-500 dark:border-zinc-700"
+                  />
                 </div>
               )}
 

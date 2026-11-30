@@ -253,4 +253,170 @@ describe("All FinFlow Pages Smoke & Interaction Tests", () => {
     );
     expect(screen.getByRole("heading", { name: "Configurações" })).toBeInTheDocument();
   });
+
+  it("handles installment batch delete choice, credit card creation, goal custom contributions/edit, and dashboard voucher display", async () => {
+    // 1. TransactionsPage batch delete scope prompt
+    const onDelete = vi.fn();
+    const installmentTx: TransactionDTO = {
+      ...TRANSACTIONS[0]!,
+      id: "tx-inst-1",
+      title: "TV 4K (1/4)",
+      installmentGroupId: "grp-tv",
+      installmentNumber: 1,
+      installmentTotal: 4,
+    };
+
+    render(
+      <TransactionsPage
+        transactions={[installmentTx]}
+        accounts={ACCOUNTS}
+        categories={CATEGORIES}
+        month="2026-11"
+        onMonthChange={vi.fn()}
+        search=""
+        onSearchChange={vi.fn()}
+        typeFilter=""
+        onTypeFilterChange={vi.fn()}
+        privacyMode={false}
+        onNew={vi.fn()}
+        onEdit={vi.fn()}
+        onToggleStatus={vi.fn()}
+        onDelete={onDelete}
+      />
+    );
+
+    expect(screen.getByText("Parcela 1/4")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Excluir lançamento" }));
+    expect(screen.getByRole("dialog", { name: "Excluir Parcelamento" })).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Esta e as próximas parcelas/));
+    expect(onDelete).toHaveBeenCalledWith("tx-inst-1", "THIS_AND_FUTURE");
+
+    cleanup();
+
+    // 2. CreditCardsPage create modal
+    const createAccSpy = vi.spyOn(api.accounts, "create").mockResolvedValue({
+      ...ACCOUNTS[0]!,
+      id: "card-new",
+      name: "Inter Black",
+      type: "CREDIT_CARD",
+    });
+    const onRefresh = vi.fn();
+    render(
+      <CreditCardsPage
+        invoices={[]}
+        accounts={ACCOUNTS}
+        month="2026-11"
+        onMonthChange={vi.fn()}
+        privacyMode={false}
+        onRefresh={onRefresh}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Novo Cartão" }));
+    fireEvent.change(screen.getByLabelText("Nome do Cartão"), {
+      target: { value: "Inter Black" },
+    });
+    fireEvent.change(screen.getByLabelText("Limite (R$)"), { target: { value: "8000,00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar Cartão" }));
+
+    await waitFor(() => {
+      expect(createAccSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Inter Black",
+          type: "CREDIT_CARD",
+          creditLimitCents: 800000,
+        })
+      );
+      expect(onRefresh).toHaveBeenCalled();
+    });
+
+    cleanup();
+
+    // 3. BudgetsGoalsPage custom contribution & goal editing
+    const contributeSpy = vi.spyOn(api.goals, "contribute").mockResolvedValue({} as never);
+    const updateGoalSpy = vi.spyOn(api.goals, "update").mockResolvedValue({} as never);
+    const goalItem = {
+      id: "g-1",
+      name: "Reserva",
+      targetAmountCents: 1000000,
+      currentAmountCents: 200000,
+      defaultContributionCents: 15000,
+      deadline: "2027-12-31",
+      linkedAccountId: null,
+      linkedAccountName: null,
+      annualYieldPercent: 6.17,
+      estimatedMonthlyYieldCents: 1000,
+      monthsToGoal: 40,
+      color: "#10b981",
+      icon: "target",
+      notes: null,
+      percent: 20,
+      remainingCents: 800000,
+      createdAt: "2026-11-01T00:00:00.000Z",
+    };
+
+    render(
+      <BudgetsGoalsPage
+        budgets={[]}
+        goals={[goalItem]}
+        accounts={ACCOUNTS}
+        categories={CATEGORIES}
+        rates={null}
+        bcb={{ selicPercent: 11.25, ipcaPercent12m: 4.5 }}
+        holidays={[]}
+        month="2026-11"
+        onMonthChange={vi.fn()}
+        privacyMode={false}
+        onRefresh={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText("Aporte personalizado para Reserva"), {
+      target: { value: "350,00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Aportar" }));
+    await waitFor(() => {
+      expect(contributeSpy).toHaveBeenCalledWith("g-1", { amountCents: 35000 });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Editar meta Reserva" }));
+    fireEvent.change(screen.getByLabelText("Nome da Meta"), {
+      target: { value: "Reserva Blindada" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar Meta" }));
+    await waitFor(() => {
+      expect(updateGoalSpy).toHaveBeenCalledWith(
+        "g-1",
+        expect.objectContaining({ name: "Reserva Blindada" })
+      );
+    });
+
+    cleanup();
+
+    // 4. DashboardPage voucher separation pill (+ Alimentação)
+    render(
+      <DashboardPage
+        summary={{
+          ...SUMMARY,
+          cashBalanceCents: 120000,
+          voucherBalanceCents: 45000,
+          voucherExpenseCents: 15000,
+          savingsBalanceCents: 300000,
+          estimatedMonthlyYieldCents: 1500,
+        }}
+        accounts={ACCOUNTS}
+        loading={false}
+        month="2026-11"
+        onMonthChange={vi.fn()}
+        privacyMode={false}
+        onNewTransaction={vi.fn()}
+        onMaterializeRecurring={vi.fn()}
+        onGoToTransactions={vi.fn()}
+        onGoToBudgets={vi.fn()}
+      />
+    );
+    expect(screen.getByText("Saldo em Contas")).toBeInTheDocument();
+    expect(screen.getByText(/\+ Alimentação:/)).toBeInTheDocument();
+    expect(screen.getByText(/separado do caixa/)).toBeInTheDocument();
+  });
 });

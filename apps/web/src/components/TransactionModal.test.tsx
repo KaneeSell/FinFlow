@@ -213,4 +213,99 @@ describe("TransactionModal", () => {
       );
     });
   });
+
+  it("auto-suggests linked goal on transfer and supports batch installment editing scope", async () => {
+    const createSpy = vi.spyOn(api.transactions, "create").mockResolvedValue({} as TransactionDTO);
+    const updateSpy = vi.spyOn(api.transactions, "update").mockResolvedValue({} as TransactionDTO);
+
+    const goals = [
+      {
+        id: "goal-res",
+        name: "Reserva",
+        targetAmountCents: 1000000,
+        currentAmountCents: 100000,
+        defaultContributionCents: 10000,
+        deadline: null,
+        linkedAccountId: "acc-2",
+        linkedAccountName: "Carteira",
+        color: "#10b981",
+        icon: "target",
+        notes: null,
+        percent: 10,
+        remainingCents: 900000,
+        createdAt: "2026-11-01T00:00:00.000Z",
+      },
+    ];
+
+    const { rerender } = render(
+      <TransactionModal
+        open={true}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        accounts={ACCOUNTS}
+        categories={CATEGORIES}
+        goals={goals}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Transferência" }));
+    fireEvent.change(screen.getByPlaceholderText("Ex: Supermercado, Salário..."), {
+      target: { value: "Depósito Reserva" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("0,00"), { target: { value: "500,00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Criar Lançamento" }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: "TRANSFER",
+          destinationAccountId: "acc-2",
+          goalId: "goal-res",
+        })
+      );
+    });
+
+    const installmentEditing: TransactionDTO = {
+      id: "tx-inst-2",
+      accountId: "acc-1",
+      destinationAccountId: null,
+      categoryId: "cat-exp",
+      recurringRuleId: null,
+      title: "Notebook (2/3)",
+      type: "EXPENSE",
+      amountCents: 100000,
+      date: "2026-12-10T12:00:00.000Z",
+      status: "PENDING",
+      notes: null,
+      tags: [],
+      installmentGroupId: "grp-1",
+      installmentNumber: 2,
+      installmentTotal: 3,
+      createdAt: "2026-11-27T12:00:00.000Z",
+    };
+
+    rerender(
+      <TransactionModal
+        open={true}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+        accounts={ACCOUNTS}
+        categories={CATEGORIES}
+        goals={goals}
+        editing={installmentEditing}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Esta e próximas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar Alterações" }));
+
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(
+        "tx-inst-2",
+        expect.objectContaining({
+          scope: "THIS_AND_FUTURE",
+        })
+      );
+    });
+  });
 });

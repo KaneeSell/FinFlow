@@ -13,11 +13,20 @@ export async function registerForecastRoutes(app: FastifyInstance): Promise<void
       const userId = request.user.sub;
 
       const [accounts, deltas, rules, pendingTxs] = await Promise.all([
-        app.prisma.account.findMany({ where: { userId, isArchived: false } }),
+        app.prisma.account.findMany({
+          where: { userId, isArchived: false, type: { not: "MEAL_VOUCHER" } },
+        }),
         computeAccountBalances(app.prisma, userId),
-        app.prisma.recurringRule.findMany({ where: { userId, isActive: true } }),
+        app.prisma.recurringRule.findMany({
+          where: { userId, isActive: true, account: { type: { not: "MEAL_VOUCHER" } } },
+        }),
         app.prisma.transaction.findMany({
-          where: { userId, status: "PENDING", date: { gte: new Date() } },
+          where: {
+            userId,
+            status: "PENDING",
+            date: { gte: new Date() },
+            account: { type: { not: "MEAL_VOUCHER" } },
+          },
           select: { type: true, amountCents: true, date: true },
         }),
       ]);

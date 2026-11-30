@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRight,
+  Calculator,
   Command,
   CreditCard,
   Eye,
@@ -25,6 +26,7 @@ import type {
   CreditCardInvoiceDTO,
   DashboardSummaryDTO,
   GoalDTO,
+  InstallmentScope,
   InvestmentAssetDTO,
   NetWorthSummaryDTO,
   OpenFinanceConnectionDTO,
@@ -36,6 +38,7 @@ import type {
 } from "@finflow/shared";
 import { DEFAULT_UPDATE_CHECK_INTERVAL_MS } from "@finflow/shared";
 import { CommandPalette, type AppPage } from "./components/CommandPalette";
+import { FinancialCalculatorModal } from "./components/FinancialCalculatorModal";
 import { RecurringModal } from "./components/RecurringModal";
 import { ShortcutsModal } from "./components/ShortcutsModal";
 import { TransactionModal } from "./components/TransactionModal";
@@ -108,10 +111,18 @@ export function App() {
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
   const [txModalOpen, setTxModalOpen] = useState(false);
+  const [defaultTxAccountId, setDefaultTxAccountId] = useState<string | null>(null);
   const [editingTx, setEditingTx] = useState<TransactionDTO | null>(null);
   const [recModalOpen, setRecModalOpen] = useState(false);
   const [editingRec, setEditingRec] = useState<RecurringRuleDTO | null>(null);
+  const [historyMode, setHistoryMode] = useState<"preset" | "custom">("preset");
+  const [historyMonths, setHistoryMonths] = useState(6);
+  const [customFromMonth, setCustomFromMonth] = useState(() =>
+    new Date().toISOString().slice(0, 7)
+  );
+  const [customToMonth, setCustomToMonth] = useState(() => new Date().toISOString().slice(0, 7));
 
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
   const [updateModalOpen, setUpdateModalOpen] = useState(false);
@@ -133,7 +144,12 @@ export function App() {
     setLoading(true);
     try {
       const results = await Promise.allSettled([
-        api.dashboard.summary(month),
+        api.dashboard.summary(
+          month,
+          historyMode === "custom"
+            ? { fromMonth: customFromMonth, toMonth: customToMonth }
+            : { historyMonths }
+        ),
         api.accounts.list(),
         api.categories.list(),
         api.transactions.list({
@@ -183,7 +199,17 @@ export function App() {
     } finally {
       setLoading(false);
     }
-  }, [session, month, txSearch, txTypeFilter, forecastMonths]);
+  }, [
+    session,
+    month,
+    txSearch,
+    txTypeFilter,
+    forecastMonths,
+    historyMode,
+    historyMonths,
+    customFromMonth,
+    customToMonth,
+  ]);
 
   useEffect(() => {
     void loadAllData();
@@ -238,10 +264,17 @@ export function App() {
     const interval = window.setInterval(() => {
       void runUpdateCheck(false);
     }, DEFAULT_UPDATE_CHECK_INTERVAL_MS);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void runUpdateCheck(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       window.clearTimeout(initialTimer);
       window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [autoUpdateEnabled, runUpdateCheck]);
 
@@ -305,6 +338,11 @@ export function App() {
 
       if (pendingGoKey.current) {
         pendingGoKey.current = false;
+        if (key === "k") {
+          e.preventDefault();
+          setCalculatorOpen((prev) => !prev);
+          return;
+        }
         const goMap: Record<string, AppPage> = {
           d: "dashboard",
           t: "transactions",
@@ -422,14 +460,27 @@ export function App() {
           </nav>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShortcutsOpen(true)}
-          className="flex items-center justify-between rounded-xl px-3 py-2 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-        >
-          <span>Atalhos de Teclado</span>
-          <kbd className="rounded bg-zinc-200 px-1.5 py-0.5 dark:bg-zinc-800">?</kbd>
-        </button>
+        <div className="space-y-1">
+          <button
+            type="button"
+            onClick={() => setCalculatorOpen((c) => !c)}
+            className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            <span className="flex items-center gap-2">
+              <Calculator className="h-3.5 w-3.5 text-emerald-400" />
+              Calculadora Financeira
+            </span>
+            <kbd className="rounded bg-zinc-200 px-1.5 py-0.5 dark:bg-zinc-800">G K</kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            <span>Atalhos de Teclado</span>
+            <kbd className="rounded bg-zinc-200 px-1.5 py-0.5 dark:bg-zinc-800">?</kbd>
+          </button>
+        </div>
       </aside>
 
       {/* Mobile Top Header */}
@@ -441,6 +492,14 @@ export function App() {
           <span className="font-bold">FinFlow</span>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCalculatorOpen((c) => !c)}
+            className="rounded-lg p-2 text-emerald-400"
+            aria-label="Abrir Calculadora Financeira"
+          >
+            <Calculator className="h-4 w-4" />
+          </button>
           <button
             type="button"
             onClick={() => setPrivacyMode((p) => !p)}
@@ -475,9 +534,20 @@ export function App() {
             loading={loading}
             month={month}
             onMonthChange={setMonth}
+            historyMode={historyMode}
+            historyMonths={historyMonths}
+            customFromMonth={customFromMonth}
+            customToMonth={customToMonth}
+            onHistoryConfigChange={(cfg) => {
+              setHistoryMode(cfg.mode);
+              setHistoryMonths(cfg.months);
+              setCustomFromMonth(cfg.fromMonth);
+              setCustomToMonth(cfg.toMonth);
+            }}
             privacyMode={privacyMode}
             onNewTransaction={() => {
               setEditingTx(null);
+              setDefaultTxAccountId(null);
               setTxModalOpen(true);
             }}
             onMaterializeRecurring={async (id) => {
@@ -485,6 +555,8 @@ export function App() {
               void loadAllData();
             }}
             onGoToTransactions={() => setPage("transactions")}
+            onGoToBudgets={() => setPage("budgets")}
+            onOpenCalculator={() => setCalculatorOpen(true)}
             onRefresh={() => void loadAllData()}
           />
         )}
@@ -503,18 +575,20 @@ export function App() {
             privacyMode={privacyMode}
             onNew={() => {
               setEditingTx(null);
+              setDefaultTxAccountId(null);
               setTxModalOpen(true);
             }}
             onEdit={(tx) => {
               setEditingTx(tx);
+              setDefaultTxAccountId(null);
               setTxModalOpen(true);
             }}
             onToggleStatus={async (id) => {
               await api.transactions.toggleStatus(id);
               void loadAllData();
             }}
-            onDelete={async (id) => {
-              await api.transactions.remove(id);
+            onDelete={async (id: string, scope?: InstallmentScope) => {
+              await api.transactions.remove(id, scope);
               void loadAllData();
             }}
             onRefresh={() => void loadAllData()}
@@ -528,6 +602,11 @@ export function App() {
             month={month}
             onMonthChange={setMonth}
             privacyMode={privacyMode}
+            onNewCardTransaction={(cardAccId) => {
+              setEditingTx(null);
+              setDefaultTxAccountId(cardAccId);
+              setTxModalOpen(true);
+            }}
             onRefresh={() => void loadAllData()}
           />
         )}
@@ -536,12 +615,15 @@ export function App() {
           <BudgetsGoalsPage
             budgets={budgets}
             goals={goals}
+            accounts={accounts}
+            categories={categories}
             rates={rates}
             bcb={bcb}
             holidays={holidays}
             month={month}
             onMonthChange={setMonth}
             privacyMode={privacyMode}
+            onOpenCalculator={() => setCalculatorOpen(true)}
             onRefresh={() => void loadAllData()}
           />
         )}
@@ -711,8 +793,10 @@ export function App() {
         onNavigate={setPage}
         onNewTransaction={() => {
           setEditingTx(null);
+          setDefaultTxAccountId(null);
           setTxModalOpen(true);
         }}
+        onOpenCalculator={() => setCalculatorOpen(true)}
         onTogglePrivacy={() => setPrivacyMode((p) => !p)}
         onToggleTheme={() => setDarkMode((d) => !d)}
         onOpenShortcuts={() => setShortcutsOpen(true)}
@@ -720,12 +804,21 @@ export function App() {
 
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
+      <FinancialCalculatorModal
+        open={calculatorOpen}
+        onClose={() => setCalculatorOpen(false)}
+        selicPercent={bcb?.selicPercent}
+        goals={goals}
+      />
+
       <TransactionModal
         open={txModalOpen}
         onClose={() => setTxModalOpen(false)}
         onSaved={() => void loadAllData()}
         accounts={accounts}
         categories={categories}
+        goals={goals}
+        defaultAccountId={defaultTxAccountId}
         editing={editingTx}
       />
 

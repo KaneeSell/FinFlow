@@ -5,10 +5,13 @@ const config: CapacitorConfig = {
   appName: "FinFlow",
   webDir: "../web/dist",
   server: {
-    androidScheme: "https",
+    androidScheme: "http",
     cleartext: true,
   },
   plugins: {
+    CapacitorHttp: {
+      enabled: true,
+    },
     StatusBar: {
       style: "DARK",
       backgroundColor: "#09090b",

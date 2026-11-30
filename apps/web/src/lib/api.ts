@@ -1,48 +1,50 @@
-import type {
-  AccountDTO,
-  AutoRuleDTO,
-  BudgetOverviewDTO,
-  CashflowForecastDTO,
-  CategoryDTO,
-  ContributeGoalInput,
-  CreateAccountInput,
-  CreateAutoRuleInput,
-  CreateCategoryInput,
-  CreateGoalInput,
-  CreateInvestmentInput,
-  CreateOpenFinanceInput,
-  CreateRecurringRuleInput,
-  CreateSharedExpenseInput,
-  CreateTransactionInput,
-  CreateWebhookInput,
-  CreateWorkspaceInput,
-  CreditCardInvoiceDTO,
-  DashboardSummaryDTO,
-  GoalDTO,
-  ImportTransactionsInput,
-  InvestmentAssetDTO,
-  LoginInput,
-  NetWorthSummaryDTO,
-  OpenFinanceConnectionDTO,
-  PayInvoiceInput,
-  RecurringRuleDTO,
-  RegisterInput,
-  ServerAdminConfig,
-  ServerConnectionConfig,
-  ServerStatusDTO,
-  SharedExpenseDTO,
-  SyncMutationInput,
-  TransactionDTO,
-  UpdateAccountInput,
-  UpdateCategoryInput,
-  UpdateGoalInput,
-  UpdateInvestmentInput,
-  UpdateRecurringRuleInput,
-  UpdateServerAdminConfigInput,
-  UpdateTransactionInput,
-  UserDTO,
-  WebhookConfigDTO,
-  WorkspaceDTO,
+import {
+  normalizeServerUrl,
+  type AccountDTO,
+  type AutoRuleDTO,
+  type BudgetOverviewDTO,
+  type CashflowForecastDTO,
+  type CategoryDTO,
+  type ContributeGoalInput,
+  type CreateAccountInput,
+  type CreateAutoRuleInput,
+  type CreateCategoryInput,
+  type CreateGoalInput,
+  type CreateInvestmentInput,
+  type CreateOpenFinanceInput,
+  type CreateRecurringRuleInput,
+  type CreateSharedExpenseInput,
+  type CreateTransactionInput,
+  type CreateWebhookInput,
+  type CreateWorkspaceInput,
+  type CreditCardInvoiceDTO,
+  type DashboardSummaryDTO,
+  type GoalDTO,
+  type ImportTransactionsInput,
+  type InstallmentScope,
+  type InvestmentAssetDTO,
+  type LoginInput,
+  type NetWorthSummaryDTO,
+  type OpenFinanceConnectionDTO,
+  type PayInvoiceInput,
+  type RecurringRuleDTO,
+  type RegisterInput,
+  type ServerAdminConfig,
+  type ServerConnectionConfig,
+  type ServerStatusDTO,
+  type SharedExpenseDTO,
+  type SyncMutationInput,
+  type TransactionDTO,
+  type UpdateAccountInput,
+  type UpdateCategoryInput,
+  type UpdateGoalInput,
+  type UpdateInvestmentInput,
+  type UpdateRecurringRuleInput,
+  type UpdateServerAdminConfigInput,
+  type UpdateTransactionInput,
+  type UserDTO,
+  type WebhookConfigDTO,
+  type WorkspaceDTO,
 } from "@finflow/shared";
 
 const STORAGE_SERVER_KEY = "finflow:server_config";
@@ -93,7 +95,7 @@ export function getServerConfig(): ServerConnectionConfig {
           ? parsed.localPort
           : undefined;
       if (parsed.mode === "remote" && parsed.remoteUrl) {
-        return { mode: "remote", remoteUrl: parsed.remoteUrl, localPort };
+        return { mode: "remote", remoteUrl: normalizeServerUrl(parsed.remoteUrl), localPort };
       }
       return { mode: "local", remoteUrl: "", localPort };
     }
@@ -104,13 +106,17 @@ export function getServerConfig(): ServerConnectionConfig {
 }
 
 export function saveServerConfig(config: ServerConnectionConfig): void {
-  localStorage.setItem(STORAGE_SERVER_KEY, JSON.stringify(config));
+  const sanitized: ServerConnectionConfig = {
+    ...config,
+    remoteUrl: config.mode === "remote" ? normalizeServerUrl(config.remoteUrl) : "",
+  };
+  localStorage.setItem(STORAGE_SERVER_KEY, JSON.stringify(sanitized));
 }
 
 export function getActiveApiBaseUrl(): string {
   const cfg = getServerConfig();
   if (cfg.mode === "remote" && cfg.remoteUrl) {
-    return cfg.remoteUrl.replace(/\/+$/, "");
+    return normalizeServerUrl(cfg.remoteUrl);
   }
   if (cfg.localPort) {
     return `http://127.0.0.1:${cfg.localPort}`;
@@ -148,7 +154,10 @@ export async function testServerHealth(baseUrl: string): Promise<{
   version?: string;
   error?: string;
 }> {
-  const cleanUrl = baseUrl.replace(/\/+$/, "");
+  const cleanUrl = normalizeServerUrl(baseUrl);
+  if (!cleanUrl) {
+    return { ok: false, error: "Informe o IP ou URL do servidor." };
+  }
   try {
     const res = await fetch(`${cleanUrl}/health`, {
       method: "GET",
@@ -268,8 +277,16 @@ export const api = {
     me: () => request<UserDTO>("/api/v1/auth/me"),
   },
   dashboard: {
-    summary: (month: string) =>
-      request<DashboardSummaryDTO>(`/api/v1/dashboard/summary?month=${encodeURIComponent(month)}`),
+    summary: (
+      month: string,
+      opts?: { historyMonths?: number; fromMonth?: string; toMonth?: string }
+    ) => {
+      const params = new URLSearchParams({ month });
+      if (opts?.historyMonths) params.set("historyMonths", String(opts.historyMonths));
+      if (opts?.fromMonth) params.set("fromMonth", opts.fromMonth);
+      if (opts?.toMonth) params.set("toMonth", opts.toMonth);
+      return request<DashboardSummaryDTO>(`/api/v1/dashboard/summary?${params.toString()}`);
+    },
   },
   accounts: {
     list: () => request<AccountDTO[]>("/api/v1/accounts"),
@@ -324,8 +341,10 @@ export const api = {
       request<TransactionDTO>(`/api/v1/transactions/${id}/toggle-status`, {
         method: "PATCH",
       }),
-    remove: (id: string) =>
-      request<void>(`/api/v1/transactions/${id}`, { method: "DELETE" }),
+    remove: (id: string, scope?: InstallmentScope) =>
+      request<void>(`/api/v1/transactions/${id}${scope ? `?scope=${scope}` : ""}`, {
+        method: "DELETE",
+      }),
     importRows: (input: ImportTransactionsInput) =>
       request<{ imported: number; skipped: number }>("/api/v1/transactions/import", {
         method: "POST",

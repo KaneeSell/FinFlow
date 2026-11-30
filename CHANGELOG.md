@@ -3,6 +3,19 @@
 Todas as mudanças notáveis deste projeto serão documentadas neste arquivo.
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e versionamento em [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.7.0] - 2026-11-30
+
+### Added
+- **Calculadora Financeira Flutuante (`Calculadora Financeira`):** janela móvel com snap para os 4 cantos, modo minimizado em pílula e cálculo em tempo real para Juros Compostos, Quanto Investir para uma Meta, Poupança vs CDB/LCI (IR regressivo + Selic BCB), À Vista com Desconto vs Parcelado e Financiamento SAC/Price + Calculadora Rápida (`G K` ou `Ctrl+K`).
+- **Metas com Aporte Customizado, Edição e Poupança com Rendimento:** edição completa de metas, aporte padrão configurável por meta, campo de valor personalizado, rendimento anual (`% a.a.`) com cálculo de juros mensais estimados e vinculação com Contas de Reserva/Poupança (inclusive direto na criação de transferências e lançamentos).
+- **Lançamentos Parcelados em Lote:** edição e exclusão inteligente de parcelas com escopo selecionável (`Apenas esta parcela`, `Esta e as próximas` ou `Todas as parcelas`).
+- **Cartões & Faturas Interativos:** cadastro e edição de cartões direto na tela, barra de uso de limite, melhor dia de compra, status da fatura e atalho `+ Lançar Compra`.
+- **Dashboard Aprimorada:** separação contábil de **Vale Alimentação/Benefícios (`MEAL_VOUCHER`, ex: Wiipo)** como `+ Alimentação` sem distorcer receitas/despesas bancárias mensais, resumo de **Orçamentos & Metas / Poupança**, período customizável no **Fluxo de Caixa** (`3M`, `6M`, `12M` e intervalo `De`/`Até`) e exportação em **SVG**, **PNG** e **CSV**.
+
+### Fixed
+- **Conexão Mobile Android (`Failed to fetch`):** alteração do Capacitor `androidScheme` para `http`, ativação de `CapacitorHttp` nativo, injeção de `android:usesCleartextTraffic="true"` + `REQUEST_INSTALL_PACKAGES` no `AndroidManifest.xml`, normalização automática de URLs (`192.168.1.99:5050` -> `http://...`) e bind padrão `0.0.0.0` no servidor local Desktop.
+- **Auto-Updater Silencioso Desktop & Mobile:** instalador Windows (`.exe` `/S` / `.msi` `/passive`) e Linux (`.AppImage`) passam a instalar em segundo plano e reabrir o FinFlow automaticamente; Android recebe checagem em foco e download direto do `.apk` pela UI.
+
 ## [1.0.0] - 2026-11-25
 
 ### Added (Fase 4)

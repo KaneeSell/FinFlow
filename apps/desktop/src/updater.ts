@@ -89,6 +89,93 @@ export async function checkForDesktopUpdate(): Promise<DesktopUpdateCheckResult>
   };
 }
 
+export interface DesktopInstallPlan {
+  kind: "script" | "shell-open" | "direct-spawn";
+  command?: string;
+  args?: string[];
+  scriptPath?: string;
+  scriptContent?: string;
+}
+
+export function buildDesktopInstallPlan(opts: {
+  destPath: string;
+  execPath: string;
+  platform: NodeJS.Platform;
+  appImagePath?: string;
+  tempDir: string;
+}): DesktopInstallPlan {
+  const { destPath, execPath, platform, appImagePath, tempDir } = opts;
+
+  if (platform === "win32" && destPath.toLowerCase().endsWith(".exe")) {
+    const scriptPath = path.join(tempDir, `finflow-update-${Date.now()}.cmd`);
+    const safeDest = destPath.replace(/"/g, "");
+    const safeExec = execPath.replace(/"/g, "");
+    const scriptContent = [
+      "@echo off",
+      "timeout /t 2 /nobreak >nul",
+      `start "" /wait "${safeDest}" /S`,
+      `start "" "${safeExec}"`,
+      'del "%~f0"',
+      "",
+    ].join("\r\n");
+    return {
+      kind: "script",
+      command: "cmd.exe",
+      args: ["/c", scriptPath],
+      scriptPath,
+      scriptContent,
+    };
+  }
+
+  if (platform === "win32" && destPath.toLowerCase().endsWith(".msi")) {
+    const scriptPath = path.join(tempDir, `finflow-update-${Date.now()}.cmd`);
+    const safeDest = destPath.replace(/"/g, "");
+    const safeExec = execPath.replace(/"/g, "");
+    const scriptContent = [
+      "@echo off",
+      "timeout /t 2 /nobreak >nul",
+      `msiexec.exe /i "${safeDest}" /passive /norestart`,
+      `start "" "${safeExec}"`,
+      'del "%~f0"',
+      "",
+    ].join("\r\n");
+    return {
+      kind: "script",
+      command: "cmd.exe",
+      args: ["/c", scriptPath],
+      scriptPath,
+      scriptContent,
+    };
+  }
+
+  if (platform === "linux" && destPath.endsWith(".AppImage")) {
+    if (appImagePath) {
+      const scriptPath = path.join(tempDir, `finflow-update-${Date.now()}.sh`);
+      const qDest = `'${destPath.replace(/'/g, "'\\''")}'`;
+      const qTarget = `'${appImagePath.replace(/'/g, "'\\''")}'`;
+      const qScript = `'${scriptPath.replace(/'/g, "'\\''")}'`;
+      const scriptContent = [
+        "#!/bin/sh",
+        "sleep 1",
+        `cp -f ${qDest} ${qTarget} && chmod 755 ${qTarget}`,
+        `rm -f ${qDest} ${qScript}`,
+        `exec ${qTarget} >/dev/null 2>&1 &`,
+        "",
+      ].join("\n");
+      return {
+        kind: "script",
+        command: "/bin/sh",
+        args: [scriptPath],
+        scriptPath,
+        scriptContent,
+      };
+    }
+    return { kind: "direct-spawn", command: destPath, args: [] };
+  }
+
+  return { kind: "shell-open" };
+}
+
 async function downloadAndInstallUpdate(
   downloadUrl: string,
   onProgress: (percent: number) => void,
@@ -103,7 +190,8 @@ async function downloadAndInstallUpdate(
 
   const urlObj = new URL(downloadUrl);
   const filename = path.basename(urlObj.pathname) || "FinFlow-Update";
-  const destPath = path.join(app.getPath("temp"), filename);
+  const tempDir = app.getPath("temp");
+  const destPath = path.join(tempDir, filename);
 
   const totalBytes = Number(res.headers.get("content-length") ?? "0");
   let downloadedBytes = 0;
@@ -133,8 +221,24 @@ async function downloadAndInstallUpdate(
     fs.chmodSync(destPath, 0o755);
   }
 
-  if (destPath.endsWith(".exe") || destPath.endsWith(".AppImage")) {
-    const child = spawn(destPath, [], {
+  const plan = buildDesktopInstallPlan({
+    destPath,
+    execPath: process.execPath,
+    platform: process.platform,
+    appImagePath: process.env.APPIMAGE,
+    tempDir,
+  });
+
+  if (plan.kind === "script" && plan.scriptPath && plan.scriptContent && plan.command) {
+    fs.writeFileSync(plan.scriptPath, plan.scriptContent, { mode: 0o755 });
+    const child = spawn(plan.command, plan.args ?? [], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    child.unref();
+  } else if (plan.kind === "direct-spawn" && plan.command) {
+    const child = spawn(plan.command, plan.args ?? [], {
       detached: true,
       stdio: "ignore",
     });

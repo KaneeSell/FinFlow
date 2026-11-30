@@ -19,6 +19,7 @@ const SHORTCUTS = [
   { keys: "G depois C", desc: "Ir para Categorias" },
   { keys: "G depois V", desc: "Ir para Painel do Servidor" },
   { keys: "G depois S", desc: "Ir para Configurações" },
+  { keys: "G depois K", desc: "Abrir Calculadora Financeira" },
   { keys: "P", desc: "Ativar/desativar Modo Privacidade" },
   { keys: "?", desc: "Abrir esta ajuda" },
   { keys: "Esc", desc: "Fechar modal ou paleta" },

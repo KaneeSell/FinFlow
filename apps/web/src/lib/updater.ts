@@ -22,6 +22,15 @@ export interface DesktopUpdatesBridge {
   onUpdateStatus: (callback: (payload: DesktopUpdateStatusEvent) => void) => () => void;
 }
 
+declare global {
+  interface Window {
+    Capacitor?: {
+      getPlatform?: () => string;
+      isNativePlatform?: () => boolean;
+    };
+  }
+}
+
 export function getAppVersion(): string {
   if (typeof window !== "undefined" && window.finflowDesktop?.appVersion) {
     return window.finflowDesktop.appVersion;
@@ -47,8 +56,15 @@ export function setAutoUpdateCheckEnabled(enabled: boolean): void {
   }
 }
 
+export function isAndroidApp(): boolean {
+  if (typeof window !== "undefined" && window.Capacitor?.getPlatform?.() === "android") {
+    return true;
+  }
+  return typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+}
+
 function detectWebOrMobilePlatform(): UpdatePlatform {
-  if (typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent)) {
+  if (isAndroidApp()) {
     return "android-apk";
   }
   return "web";
@@ -88,5 +104,16 @@ export async function triggerAppUpdate(info: UpdateCheckResult): Promise<void> {
   }
 
   const targetUrl = info.downloadUrl ?? info.releaseUrl;
+  if (isAndroidApp() && info.downloadUrl) {
+    // Trigger native Android browser/DownloadManager to fetch and install the APK cleanly
+    const a = document.createElement("a");
+    a.href = targetUrl;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return;
+  }
   window.open(targetUrl, "_blank", "noopener,noreferrer");
 }

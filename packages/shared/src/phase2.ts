@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { annualToMonthlyRate } from "./calculators.js";
 import type { TransactionDTO } from "./schemas.js";
 
 // --- Phase 2 Schemas ---
@@ -7,7 +8,10 @@ export const createGoalSchema = z.object({
   name: z.string().trim().min(1, "Nome obrigatório").max(80),
   targetAmountCents: z.number().int().positive("Meta deve ser maior que zero"),
   currentAmountCents: z.number().int().nonnegative().default(0),
+  defaultContributionCents: z.number().int().nonnegative().default(10000),
   deadline: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  linkedAccountId: z.string().min(1).nullable().optional(),
+  annualYieldPercent: z.number().min(0).max(200).nullable().optional(),
   color: z.string().trim().min(4).max(20).default("#10b981"),
   icon: z.string().trim().min(1).max(30).default("target"),
   notes: z.string().max(400).nullable().optional(),
@@ -17,6 +21,7 @@ export const updateGoalSchema = createGoalSchema.partial();
 
 export const contributeGoalSchema = z.object({
   amountCents: z.number().int().positive("Aporte deve ser maior que zero"),
+  sourceAccountId: z.string().min(1).nullable().optional(),
 });
 
 export const importTransactionsSchema = z.object({
@@ -50,7 +55,13 @@ export interface GoalDTO {
   name: string;
   targetAmountCents: number;
   currentAmountCents: number;
+  defaultContributionCents?: number;
   deadline: string | null;
+  linkedAccountId?: string | null;
+  linkedAccountName?: string | null;
+  annualYieldPercent?: number | null;
+  estimatedMonthlyYieldCents?: number;
+  monthsToGoal?: number | null;
   color: string;
   icon: string;
   notes: string | null;
@@ -255,19 +266,48 @@ export function exportTransactionsToCsv(transactions: TransactionDTO[]): string 
   return [header, ...lines].join("\n");
 }
 
+export function estimateGoalMonthlyYieldCents(
+  currentCents: number,
+  annualYieldPercent = 0
+): number {
+  const monthlyRate = annualToMonthlyRate(annualYieldPercent);
+  return Math.round(Math.max(0, currentCents) * monthlyRate);
+}
+
 export function calculateGoalProjection(
   targetCents: number,
   currentCents: number,
-  monthlyContributionCents: number
+  monthlyContributionCents: number,
+  annualYieldPercent = 0
 ): { percent: number; remainingCents: number; monthsToGoal: number | null } {
   const remainingCents = Math.max(0, targetCents - currentCents);
   const percent =
     targetCents > 0 ? Math.min(100, Math.round((currentCents / targetCents) * 1000) / 10) : 100;
-  const monthsToGoal =
-    remainingCents === 0
-      ? 0
-      : monthlyContributionCents > 0
-        ? Math.ceil(remainingCents / monthlyContributionCents)
-        : null;
-  return { percent, remainingCents, monthsToGoal };
+  const monthlyRate = annualToMonthlyRate(annualYieldPercent);
+
+  if (remainingCents === 0) {
+    return { percent, remainingCents: 0, monthsToGoal: 0 };
+  }
+  if (monthlyContributionCents <= 0 && (monthlyRate <= 0 || currentCents <= 0)) {
+    return { percent, remainingCents, monthsToGoal: null };
+  }
+  if (monthlyRate <= 0) {
+    return {
+      percent,
+      remainingCents,
+      monthsToGoal: Math.ceil(remainingCents / monthlyContributionCents),
+    };
+  }
+
+  let balance = Math.max(0, currentCents);
+  let months = 0;
+  while (balance < targetCents && months < 600) {
+    balance = balance * (1 + monthlyRate) + Math.max(0, monthlyContributionCents);
+    months++;
+  }
+  return {
+    percent,
+    remainingCents,
+    monthsToGoal: balance >= targetCents ? months : null,
+  };
 }

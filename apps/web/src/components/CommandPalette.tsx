@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeftRight,
+  Calculator,
   CreditCard,
   EyeOff,
   HelpCircle,
@@ -44,6 +45,7 @@ interface CommandPaletteProps {
   onClose: () => void;
   onNavigate: (page: AppPage) => void;
   onNewTransaction: () => void;
+  onOpenCalculator?: () => void;
   onTogglePrivacy: () => void;
   onToggleTheme: () => void;
   onOpenShortcuts: () => void;
@@ -54,6 +56,7 @@ export function CommandPalette({
   onClose,
   onNavigate,
   onNewTransaction,
+  onOpenCalculator,
   onTogglePrivacy,
   onToggleTheme,
   onOpenShortcuts,
@@ -70,6 +73,17 @@ export function CommandPalette({
       icon: <Plus className="h-4 w-4 text-emerald-400" />,
       action: onNewTransaction,
     },
+    ...(onOpenCalculator
+      ? [
+          {
+            id: "open-calc",
+            label: "Abrir Calculadora Financeira",
+            hint: "G K",
+            icon: <Calculator className="h-4 w-4 text-sky-400" />,
+            action: onOpenCalculator,
+          },
+        ]
+      : []),
     {
       id: "nav-dashboard",
       label: "Ir para Dashboard",

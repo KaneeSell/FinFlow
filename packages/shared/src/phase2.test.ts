@@ -82,5 +82,9 @@ describe("phase 2 utilities", () => {
       remainingCents: 75000,
       monthsToGoal: 3,
     });
+
+    // With annual compound yield, goal finishes faster or on schedule
+    const withYield = calculateGoalProjection(1000000, 200000, 20000, 12);
+    expect(withYield.monthsToGoal).toBeLessThan(40);
   });
 });

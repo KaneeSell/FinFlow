@@ -175,4 +175,53 @@ describe("Server Config & Live Port Switching API", () => {
     expect(sessionsRes.statusCode).toBe(200);
     expect(typeof sessionsRes.json().deleted).toBe("number");
   });
+
+  it("patches AndroidManifest.xml with cleartext traffic and permissions idempotently", async () => {
+    const mod = await import("../../mobile/scripts/configure-android-manifest.mjs");
+    const sample = `<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="@string/app_name">
+    </application>
+    <uses-permission android:name="android.permission.INTERNET" />
+</manifest>`;
+
+    const once = mod.patchAndroidManifestXml(sample);
+    expect(once).toContain('android:usesCleartextTraffic="true"');
+    expect(once).toContain("android.permission.ACCESS_NETWORK_STATE");
+    expect(once).toContain("android.permission.REQUEST_INSTALL_PACKAGES");
+
+    const twice = mod.patchAndroidManifestXml(once);
+    expect(twice).toBe(once);
+  });
+
+  it("builds silent auto-install and relaunch plans for Windows and Linux desktop updates", async () => {
+    vi.doMock("electron", () => ({
+      app: { getVersion: () => "1.6.0", getPath: () => os.tmpdir(), quit: vi.fn() },
+      ipcMain: { handle: vi.fn() },
+      shell: { openPath: vi.fn(), openExternal: vi.fn() },
+    }));
+    const { buildDesktopInstallPlan } = await import("../../desktop/src/updater.ts");
+
+    const winPlan = buildDesktopInstallPlan({
+      destPath: "C:\\Temp\\FinFlow-1.7.0.exe",
+      execPath: "C:\\Program Files\\FinFlow\\FinFlow.exe",
+      platform: "win32",
+      tempDir: "C:\\Temp",
+    });
+    expect(winPlan.kind).toBe("script");
+    expect(winPlan.command).toBe("cmd.exe");
+    expect(winPlan.scriptContent).toContain("/S");
+    expect(winPlan.scriptContent).toContain('start "" "C:\\Program Files\\FinFlow\\FinFlow.exe"');
+
+    const appImagePlan = buildDesktopInstallPlan({
+      destPath: "/tmp/FinFlow-1.7.0.AppImage",
+      execPath: "/tmp/.mount/finflow",
+      platform: "linux",
+      appImagePath: "/home/user/FinFlow.AppImage",
+      tempDir: "/tmp",
+    });
+    expect(appImagePlan.kind).toBe("script");
+    expect(appImagePlan.command).toBe("/bin/sh");
+    expect(appImagePlan.scriptContent).toContain("/home/user/FinFlow.AppImage");
+  });
 });
