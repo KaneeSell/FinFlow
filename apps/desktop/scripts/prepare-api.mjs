@@ -8,7 +8,7 @@ const sharedDir = path.join(repoRoot, "packages", "shared");
 const outApiDir = path.join(desktopDir, "build-resources", "api");
 const outNodeModules = path.join(outApiDir, "node_modules");
 
-fs.rmSync(outApiDir, { recursive: true, force: true });
+fs.rmSync(outApiDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 fs.mkdirSync(outNodeModules, { recursive: true });
 
 // 1. Copy compiled API and Prisma schema/migrations

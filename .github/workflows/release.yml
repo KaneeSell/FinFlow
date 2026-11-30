@@ -39,7 +39,25 @@ jobs:
       - run: npm run prepare:api --workspace=@finflow/desktop
       - run: npm run smoke:api --workspace=@finflow/desktop
       - name: Package Windows (.exe & .msi)
-        run: npm run package:win --workspace=@finflow/desktop
+        shell: pwsh
+        run: |
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            Write-Host "Packaging Windows installers (attempt $attempt/3)..."
+            if (Test-Path release/desktop) {
+              Remove-Item -Path release/desktop -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            npm run dist:win --workspace=@finflow/desktop
+            if ($LASTEXITCODE -eq 0) {
+              break
+            }
+            if ($attempt -eq 3) {
+              throw "electron-builder Windows packaging failed after 3 attempts (exit code $LASTEXITCODE)"
+            }
+            Write-Warning "Attempt $attempt failed (exit code $LASTEXITCODE). Clearing caches and retrying in 10s..."
+            Remove-Item -Path "$env:LOCALAPPDATA\electron\Cache" -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -Path "$env:LOCALAPPDATA\electron-builder\Cache" -Recurse -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 10
+          }
       - name: Verify Windows installers exist
         shell: pwsh
         run: |
@@ -69,7 +87,22 @@ jobs:
       - run: npm run prepare:api --workspace=@finflow/desktop
       - run: npm run smoke:api --workspace=@finflow/desktop
       - name: Package Linux (.AppImage & .deb)
-        run: npm run package:linux --workspace=@finflow/desktop
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "Packaging Linux installers (attempt ${attempt}/3)..."
+            rm -rf release/desktop
+            if npm run dist:linux --workspace=@finflow/desktop; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "electron-builder Linux packaging failed after 3 attempts" >&2
+              exit 1
+            fi
+            echo "Attempt ${attempt} failed. Clearing caches and retrying in 10s..."
+            rm -rf ~/.cache/electron ~/.cache/electron-builder
+            sleep 10
+          done
       - name: Verify Linux installers exist
         run: |
           test -n "$(find release/desktop -maxdepth 1 -name '*.AppImage' -print -quit)"
